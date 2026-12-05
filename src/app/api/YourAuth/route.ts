@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type KeyRow = { id: string; key_code: string; hwid: string | null; status: string; expires_at: string | null };
-type ProjectRow = { id: string; enabled: boolean; announcement: string; latest_version: string; update_url: string };
+type ProjectRow = { id: string; enabled: boolean; announcement: string; latest_version: string; update_url: string; expires_at: string | null };
 type Outcome = { status: number; body: Record<string, unknown> };
 
 function reply(body: Record<string, unknown>, status = 200, headers: Record<string, string> = {}) {
@@ -65,18 +65,23 @@ export async function POST(request: NextRequest) {
       let project: ProjectRow | undefined;
       if (projectKey) {
         const projectLookup = await client.query<ProjectRow>(
-          "SELECT id, enabled, announcement, latest_version, update_url FROM projects WHERE public_key = $1 LIMIT 1",
+          "SELECT id, enabled, announcement, latest_version, update_url, expires_at FROM projects WHERE public_key = $1 AND deleted_at IS NULL LIMIT 1",
           [projectKey],
         );
         project = projectLookup.rows[0];
         if (!project) return { status: 404, body: { ok: false, valid: false, reason: "PROJECT_NOT_FOUND", message: "Project was not found." } };
-        if (!project.enabled) {
+        const expired = project.expires_at !== null && new Date(project.expires_at).getTime() <= Date.now();
+        if (!project.enabled || expired) {
+          const autoExpired = expired && project.enabled;
+          const action = autoExpired ? "reject_project_expired" : "reject_project_disabled";
+          const reason = autoExpired ? "Project auto-expired" : "Project disabled by administrator";
+          const code = autoExpired ? "PROJECT_EXPIRED" : "PROJECT_DISABLED";
           await client.query(
             `INSERT INTO auth_logs (key_code, hwid, action, success, reason, ip_address, project_id, country_code)
-             VALUES ($1, $2, 'reject_project_disabled', FALSE, 'Project disabled by administrator', $3, $4, $5)`,
-            [key, hwid, ip, project.id, country],
+             VALUES ($1, $2, $3, FALSE, $4, $5, $6, $7)`,
+            [key, hwid, action, reason, ip, project.id, country],
           );
-          return { status: 403, body: { ok: false, valid: false, projectEnabled: false, reason: "PROJECT_DISABLED", message: project.announcement || "This project is temporarily unavailable." } };
+          return { status: 403, body: { ok: false, valid: false, projectEnabled: false, reason: code, message: project.announcement || "This project is temporarily unavailable." } };
         }
       }
       const projectId = project?.id ?? null;
