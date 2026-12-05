@@ -100,3 +100,45 @@ DROP TRIGGER IF EXISTS trg_panel_settings_updated_at ON panel_settings;
 CREATE TRIGGER trg_panel_settings_updated_at
 BEFORE UPDATE ON panel_settings
 FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
+
+-- Free Key Settings (Global or Per-Project)
+CREATE TABLE IF NOT EXISTS free_key_settings (
+  id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT REFERENCES projects(id) ON DELETE CASCADE,
+  enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  shortlink_template TEXT NOT NULL DEFAULT '',
+  key_duration_hours INTEGER NOT NULL DEFAULT 24 CHECK (key_duration_hours > 0),
+  cooldown_hours INTEGER NOT NULL DEFAULT 24 CHECK (cooldown_hours >= 0),
+  daily_cap INTEGER NOT NULL DEFAULT 100 CHECK (daily_cap > 0),
+  vpn_check_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Functional unique index to handle NULL project_id (global settings) correctly
+CREATE UNIQUE INDEX IF NOT EXISTS idx_free_key_settings_project 
+ON free_key_settings (COALESCE(project_id, -1));
+
+-- Free Key Tokens (Anti-abuse state machine)
+CREATE TABLE IF NOT EXISTS free_key_tokens (
+  id BIGSERIAL PRIMARY KEY,
+  token VARCHAR(128) NOT NULL UNIQUE,
+  project_id BIGINT REFERENCES projects(id) ON DELETE SET NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'claimed', 'expired')),
+  completed BOOLEAN NOT NULL DEFAULT FALSE,
+  fingerprint_hash VARCHAR(128) DEFAULT NULL,
+  ip VARCHAR(64) DEFAULT NULL,
+  vpn_flag BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  claimed_key_id BIGINT REFERENCES license_keys(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_free_key_tokens_fp_ip ON free_key_tokens (fingerprint_hash, ip, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_free_key_tokens_status ON free_key_tokens (status, created_at DESC);
+
+-- Trigger for updated_at
+DROP TRIGGER IF EXISTS trg_free_key_settings_updated_at ON free_key_settings;
+CREATE TRIGGER trg_free_key_settings_updated_at
+BEFORE UPDATE ON free_key_settings
+FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
