@@ -66,42 +66,7 @@ INSERT INTO panel_settings (id, locked, lock_reason)
 VALUES (1, FALSE, '')
 ON CONFLICT (id) DO NOTHING;
 
-CREATE INDEX IF NOT EXISTS idx_projects_enabled ON projects (enabled);
-CREATE INDEX IF NOT EXISTS idx_projects_deleted_at ON projects (deleted_at);
-CREATE INDEX IF NOT EXISTS idx_projects_expires_at ON projects (expires_at);
-CREATE INDEX IF NOT EXISTS idx_license_keys_status ON license_keys (status);
-CREATE INDEX IF NOT EXISTS idx_license_keys_expires_at ON license_keys (expires_at);
-CREATE INDEX IF NOT EXISTS idx_license_keys_project_id ON license_keys (project_id);
-CREATE INDEX IF NOT EXISTS idx_auth_logs_key_code ON auth_logs (key_code);
-CREATE INDEX IF NOT EXISTS idx_auth_logs_created_at ON auth_logs (created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_auth_logs_project_id ON auth_logs (project_id);
-CREATE INDEX IF NOT EXISTS idx_auth_logs_country_created_at ON auth_logs (country_code, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_api_rate_limits_updated_at ON api_rate_limits (updated_at);
-
-CREATE OR REPLACE FUNCTION set_updated_at_timestamp()
-RETURNS TRIGGER AS $$
-BEGIN
-  NEW.updated_at = NOW();
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS trg_projects_updated_at ON projects;
-CREATE TRIGGER trg_projects_updated_at
-BEFORE UPDATE ON projects
-FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
-
-DROP TRIGGER IF EXISTS trg_license_keys_updated_at ON license_keys;
-CREATE TRIGGER trg_license_keys_updated_at
-BEFORE UPDATE ON license_keys
-FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
-
-DROP TRIGGER IF EXISTS trg_panel_settings_updated_at ON panel_settings;
-CREATE TRIGGER trg_panel_settings_updated_at
-BEFORE UPDATE ON panel_settings
-FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
-
--- Free Key Settings (Global or Per-Project)
+-- FREE KEY SYSTEM TABLES
 CREATE TABLE IF NOT EXISTS free_key_settings (
   id BIGSERIAL PRIMARY KEY,
   project_id BIGINT REFERENCES projects(id) ON DELETE CASCADE,
@@ -115,11 +80,9 @@ CREATE TABLE IF NOT EXISTS free_key_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Functional unique index to handle NULL project_id (global settings) correctly
 CREATE UNIQUE INDEX IF NOT EXISTS idx_free_key_settings_project 
 ON free_key_settings (COALESCE(project_id, -1));
 
--- Free Key Tokens (Anti-abuse state machine)
 CREATE TABLE IF NOT EXISTS free_key_tokens (
   id BIGSERIAL PRIMARY KEY,
   token VARCHAR(128) NOT NULL UNIQUE,
@@ -137,8 +100,36 @@ CREATE TABLE IF NOT EXISTS free_key_tokens (
 CREATE INDEX IF NOT EXISTS idx_free_key_tokens_fp_ip ON free_key_tokens (fingerprint_hash, ip, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_free_key_tokens_status ON free_key_tokens (status, created_at DESC);
 
--- Trigger for updated_at
+-- INDEXES
+CREATE INDEX IF NOT EXISTS idx_projects_enabled ON projects (enabled);
+CREATE INDEX IF NOT EXISTS idx_projects_deleted_at ON projects (deleted_at);
+CREATE INDEX IF NOT EXISTS idx_projects_expires_at ON projects (expires_at);
+CREATE INDEX IF NOT EXISTS idx_license_keys_status ON license_keys (status);
+CREATE INDEX IF NOT EXISTS idx_license_keys_expires_at ON license_keys (expires_at);
+CREATE INDEX IF NOT EXISTS idx_license_keys_project_id ON license_keys (project_id);
+CREATE INDEX IF NOT EXISTS idx_auth_logs_key_code ON auth_logs (key_code);
+CREATE INDEX IF NOT EXISTS idx_auth_logs_created_at ON auth_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_auth_logs_project_id ON auth_logs (project_id);
+CREATE INDEX IF NOT EXISTS idx_auth_logs_country_created_at ON auth_logs (country_code, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_api_rate_limits_updated_at ON api_rate_limits (updated_at);
+
+-- TRIGGERS
+CREATE OR REPLACE FUNCTION set_updated_at_timestamp()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_projects_updated_at ON projects;
+CREATE TRIGGER trg_projects_updated_at BEFORE UPDATE ON projects FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
+
+DROP TRIGGER IF EXISTS trg_license_keys_updated_at ON license_keys;
+CREATE TRIGGER trg_license_keys_updated_at BEFORE UPDATE ON license_keys FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
+
+DROP TRIGGER IF EXISTS trg_panel_settings_updated_at ON panel_settings;
+CREATE TRIGGER trg_panel_settings_updated_at BEFORE UPDATE ON panel_settings FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
+
 DROP TRIGGER IF EXISTS trg_free_key_settings_updated_at ON free_key_settings;
-CREATE TRIGGER trg_free_key_settings_updated_at
-BEFORE UPDATE ON free_key_settings
-FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
+CREATE TRIGGER trg_free_key_settings_updated_at BEFORE UPDATE ON free_key_settings FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
