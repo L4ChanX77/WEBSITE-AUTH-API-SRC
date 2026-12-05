@@ -1,157 +1,294 @@
-# XANOUAR KEYAUTH SQL
+# XANOUAR KeyAuth SQL
 
-A project-aware license and authentication control panel built with Next.js, TypeScript, and PostgreSQL. Manage license keys, project status, HWID bindings, audit activity, and approximate country-level request signals from one responsive red-glass dashboard.
+**A project-aware license verification and administration panel built with Next.js, TypeScript, and PostgreSQL.**
 
-> **Security first:** This repository contains no administrator password, database password, or live session secret. The sample project identifiers and records shown in demo mode are fictional. Choose and store your own secrets in Vercel Environment Variables.
+Manage license keys, control project status, inspect device bindings (HWID), review authentication audit logs, and monitor approximate country-level request signals — all from one responsive dashboard.
 
-## Screenshots
+[![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791?logo=postgresql&logoColor=white)](https://supabase.com/)
+[![Deploy](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel)](https://vercel.com/)
+[![License](https://img.shields.io/badge/License-Free%20to%20use-success)](#license)
 
-![Overview dashboard screenshot — add Picture1.png](./Picture1.png)
+<p align="center">
+  <a href="https://anwarmods.dynv6.net">
+    <img src="https://img.shields.io/badge/%F0%9F%8C%90%20Visit%20Website-anwarmods.dynv6.net-8B0000?style=for-the-badge" alt="Visit anwarmods.dynv6.net" />
+  </a>
+</p>
 
-![Project controls screenshot — add Picture2.png](./Picture2.png)
+> [!WARNING]
+> **Security first.** This repository contains no administrator password, database credential, or session secret. All sample keys, project identifiers, and records are fictional. Store your own secrets exclusively in environment variables (for example, Vercel Environment Variables) and never commit them.
 
-![License and device management screenshot — add Picture3.png](./Picture3.png)
+---
 
-![Mobile dashboard screenshot — add Picture4.png](./Picture4.png)
+## Table of Contents
 
-![Mobile dashboard screenshot — add Picture5.png](./Picture5.png)
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Repository Structure](#repository-structure)
+- [Requirements](#requirements)
+- [Quick Start](#quick-start)
+- [Configuration](#configuration)
+- [Database Setup](#database-setup)
+- [Deployment](#deployment)
+- [API Reference](#api-reference)
+- [Client Integration (C++)](#client-integration-c)
+- [Security Model](#security-model)
+- [Troubleshooting](#troubleshooting)
+- [Useful SQL Queries](#useful-sql-queries)
+- [Resources](#resources)
+- [License](#license)
+
+---
+
+## Overview
+
+XANOUAR KeyAuth SQL provides two cooperating parts:
+
+1. **A public verification API** that client applications call to validate a license key against a project, bind it to a device identifier, and read project status metadata.
+2. **An administrator dashboard** protected by KeyAuth license sign-in, used to create projects, generate and manage license keys, and review devices and audit logs.
+
+The design goal is a small, auditable codebase with no static admin password, no public signup, and no client-side secrets.
+
+---
 
 ## Features
 
-- English-only responsive administrator UI with a deep crimson palette, iPhone-inspired glass panels, Lucide security/developer icons, restrained 3D depth, and reduced-motion support.
-- Password-only administrator sign-in backed by a server-side HMAC session cookie. There is no public signup or shipped/default password.
-- Project creation with a unique public project identifier, project-scoped keys, enable/disable controls, a client-facing announcement, a latest-version field, and an optional HTTPS update link.
-- License-key generation in batches of 1–100, optional custom keys, project association, expiry or lifetime duration, notes, search, filters, pagination, copy, extend, revoke/reactivate, status changes, HWID reset, and delete.
-- Bound-device/HWID inventory, last-seen and IP details, authentication audit logs, and Vercel country-header totals for recent requests.
-- A read-only demo mode with clearly fictional sample data. Demo buttons do not write to the database.
-- `examples/Auth.h`: a C++17 client example using libcurl and nlohmann/json to verify a license and request project status metadata.
-- PostgreSQL migrations designed to add projects and country attribution without deleting existing license or audit records.
+### Administration dashboard
+- Responsive, English-only interface with a glass-style dark-red theme, icon set, and reduced-motion support.
+- Sign-in through KeyAuth API 1.3 with a server-side HMAC-signed session cookie (24-hour lifetime).
+- Demo mode (`Explore read-only demo`) with fictional data; demo actions never write to the database.
 
-The software is free to use. Vercel, Supabase, GitHub, and network providers have their own quotas, terms, and pricing. Free tiers and limits can change; check the current provider terms before deployment.
+### Projects
+- Create projects with a unique public project identifier (`XKS_…`).
+- Enable or disable a project, set a client-facing announcement, publish a latest-version string, and optionally attach an HTTPS update link.
 
-## How the remote project controls work
+### License keys
+- Batch generation (1–100 keys per request), optional custom keys, and project association.
+- Expiry by days or lifetime, notes, search, status and project filters, and pagination.
+- Actions: copy, extend, revoke / reactivate, set status, reset HWID, and delete.
 
-Create a project from the dashboard and copy its `XKS_…` project identifier into your client configuration, such as `examples/Auth.h`. This value identifies a project; it is not an administrator credential and is not a secret. Anyone who receives a client binary may be able to extract it. Authorization still depends on the license key and HWID checked by the server.
+### Devices and audit
+- Inventory of bound HWIDs with project, last-seen time, and IP address where available.
+- Authentication audit log with search and limits.
+- Approximate country totals for the last 30 days, derived from a trusted Vercel header.
 
-For each project, the administrator can enable or disable verification, set an announcement, publish a version string, and optionally add an HTTPS update link. Clients can read this metadata from `GET /api/project/status`. A disabled project is also rejected by `POST /api/YourAuth`. These controls do **not** execute arbitrary commands, push code into a mod menu, install updates, or silently download files. The client decides how to display a message and whether to offer an update link. Keep updates user-confirmed and verify downloaded packages independently.
+### Database
+- PostgreSQL schema designed to be re-runnable (`ADD COLUMN IF NOT EXISTS`).
+- Migrations preserve existing license and audit records.
 
-## Repository structure
+### Client example
+- `examples/Auth.h`: a C++17 example using libcurl and nlohmann/json to read project status and verify a license.
 
-```text
-X77AUTH-FREE/
-├── .dockerignore
-├── .env.example                    # Placeholder variable names and local setup notes only
-├── .gitignore
-├── Dockerfile
-├── README.md
-├── TODO.md
-├── app.config.ts                   # Stable project logo URL
+---
+
+## Architecture
+
+```
+┌──────────────────┐      HTTPS       ┌─────────────────────────────┐      TLS       ┌──────────────────┐
+│  Client app      │ ───────────────▶ │  Next.js API (Vercel)       │ ─────────────▶ │  PostgreSQL      │
+│  (Auth.h / any)  │  /api/YourAuth   │  verification & rate limits │   pg driver    │  (Supabase)      │
+└──────────────────┘  /api/project/…  └──────────────▲──────────────┘                └──────────────────┘
+                                                      │
+┌──────────────────┐      HTTPS       ┌──────────────┴──────────────┐      HTTPS
+│  Administrator   │ ───────────────▶ │  /api/admin/* (session)     │ ─────────────▶ KeyAuth API 1.3
+│  browser         │  HttpOnly cookie │  HMAC session + same-origin │   license login
+└──────────────────┘                  └─────────────────────────────┘
+```
+
+---
+
+## Repository Structure
+
+```
+WEBSITE-AUTH-API-SRC/
 ├── examples/
-│   └── Auth.h                      # C++17 client integration example
-├── next-env.d.ts
-├── next.config.ts                  # Preview route alias for the branded route manifest
+│   └── Auth.h                       # C++17 client integration example
+├── public/
+│   ├── xanouar-dragon.webp          # Brand image (optimized)
+│   └── xanouar-routes.json          # Branded route manifest
+├── sql/
+│   └── schema.sql                   # PostgreSQL schema (re-runnable migration)
+├── src/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── YourAuth/route.ts            # Public license verification
+│   │   │   ├── project/status/route.ts      # Public project status
+│   │   │   ├── health/route.ts              # Health check
+│   │   │   └── admin/
+│   │   │       ├── devices/route.ts         # Devices and country totals
+│   │   │       ├── keys/route.ts            # License-key administration
+│   │   │       ├── login/route.ts           # KeyAuth sign-in
+│   │   │       ├── logout/route.ts          # Session logout
+│   │   │       ├── logs/route.ts            # Audit trail
+│   │   │       ├── projects/route.ts        # Project administration
+│   │   │       └── session/route.ts         # Safe session status
+│   │   ├── globals.css                      # Theme and responsive styles
+│   │   ├── layout.tsx                       # Metadata and theme
+│   │   ├── not-found.tsx                    # 404 page
+│   │   └── page.tsx                         # Dashboard and sign-in UI
+│   └── lib/
+│       ├── auth.ts                          # KeyAuth verification, HMAC session, origin checks
+│       ├── db.ts                            # TLS PostgreSQL pool and transactions
+│       └── rate-limit.ts                    # Database-backed rate limiting
+├── .env.example                     # Variable names and placeholders only
+├── app.config.ts                    # Public configuration
+├── next.config.ts                   # Route alias configuration
 ├── package.json
 ├── package-lock.json
-├── plan.md
-├── public/
-│   ├── xanouar-routes.json         # Branded manifest source; exposed at the Preview manifest URL
-│   └── xanouar-dragon.webp         # Supplied brand image, optimized for the web
-├── sql/
-│   └── schema.sql                  # PostgreSQL schema and repeatable migration
-├── src/
-    ├── app/
-    │   ├── api/
-    │   │   ├── YourAuth/route.ts            # Public license verification
-    │   │   ├── project/status/route.ts      # Public project status metadata
-    │   │   ├── admin/
-    │   │   │   ├── devices/route.ts         # Devices and country totals
-    │   │   │   ├── keys/route.ts            # License-key administration
-    │   │   │   ├── login/route.ts           # Password sign-in
-    │   │   │   ├── logout/route.ts          # Session logout
-    │   │   │   ├── logs/route.ts            # Audit trail
-    │   │   │   ├── projects/route.ts        # Project administration
-    │   │   │   └── session/route.ts         # Safe session/configuration status
-    │   │   └── health/route.ts              # Health endpoint
-    │   ├── globals.css                      # Red glass interface and responsive motion
-    │   ├── layout.tsx                       # English document metadata and theme
-    │   ├── not-found.tsx                    # Branded 404 page
-    │   └── page.tsx                         # Dashboard and sign-in UI
-    └── lib/
-        ├── auth.ts                          # HMAC session and same-origin checks
-        ├── db.ts                            # TLS PostgreSQL pool and transactions
-        └── rate-limit.ts                    # Shared database-backed request limits
 └── tsconfig.json
 ```
 
-Generated folders such as `.next/`, `node_modules/`, `.vercel/`, `coverage/`, and `*.tsbuildinfo` are not source deliverables. Add `Picture1.png`–`Picture4.png` only when you have prepared screenshots.
+Generated folders (`.next/`, `node_modules/`, `.vercel/`, `coverage/`, `*.tsbuildinfo`) are not source deliverables and should stay out of version control.
+
+---
 
 ## Requirements
 
-Use Node.js 20 LTS or newer and npm. You also need a PostgreSQL database for live administration. Supabase is one supported managed PostgreSQL option. A Vercel account is used for public Next.js hosting, and GitHub can hold the public source repository.
+| Component | Version / Notes |
+|---|---|
+| Node.js | 20 LTS or newer |
+| npm | Bundled with Node.js |
+| PostgreSQL | Supabase recommended for managed hosting |
+| Vercel | Public Next.js hosting |
+| KeyAuth | Account and application for administrator sign-in |
 
-## Configure Supabase PostgreSQL
+---
 
-This application uses the Node `pg` driver and a server-only `DATABASE_URL`. It does not use Supabase REST, `SUPABASE_URL`, or a browser-side `anon`/`service_role` key.
-
-1. Create a Supabase project and open **Connect** in its dashboard.
-2. Copy the connection string for a serverless application. Supabase offers direct and pooler modes; a shared transaction pooler is usually appropriate for short-lived serverless functions. Copy the exact host, username, port, and URI shown for your project rather than guessing them. The transaction pooler commonly uses port `6543`, but use the supplied URI as the source of truth. See the official [PostgreSQL connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres) and [pooling and connection limits guide](https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits).
-3. Apply the schema using the Supabase SQL Editor or a trusted migration connection. Run the complete [`sql/schema.sql`](./sql/schema.sql) file. It is designed to be re-run and uses `ALTER TABLE … ADD COLUMN IF NOT EXISTS` to preserve current license rows.
-4. Set the copied connection string as `DATABASE_URL` in Vercel. If the database password contains reserved URI characters such as `@`, `#`, or `/`, URL-encode them in the URI.
-5. Remote PostgreSQL connections use TLS with certificate verification. Do not set `sslmode=disable` for a remote database. If your database provider requires a private CA certificate, add its PEM contents to `DATABASE_CA_CERT` on the server only.
-
-Supabase's Vercel integration may create variables such as `POSTGRES_URL`; this code reads `DATABASE_URL`, so explicitly configure that exact name with the connection URI you intend to use. See the [Supabase/Vercel integration guide](https://supabase.com/docs/guides/integrations/vercel-marketplace). Shared transaction pooling does not support named prepared statements; this app's `pg` calls omit the optional query `name` property. Supabase documents this behavior in its [prepared-statement guidance](https://supabase.com/kb/troubleshooting/disabling-prepared-statements-qL8lEL).
-
-### Existing database migration behavior
-
-The schema keeps existing license keys and audit records. Existing keys receive a `NULL` `project_id` and remain legacy/global keys. New project-scoped clients must use keys created for the same project; a project-bound key cannot be verified against another project identifier. The country field is populated only for new authentication attempts on Vercel where the trusted `x-vercel-ip-country` header contains a valid two-letter country code. Historical rows are not assigned invented countries.
-
-## Configure Vercel Environment Variables
-
-After importing the repository as a Next.js project, open **Vercel → Project → Settings → Environment Variables**. Add each variable to the environment where it is needed. Use a separate database for preview/testing if you do not want test records in production. Vercel applies changed variables to new deployments, so redeploy after editing values. See [Vercel Environment Variables](https://vercel.com/docs/environment-variables) and [Vercel's Next.js framework guide](https://vercel.com/docs/frameworks/nextjs).
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `ADMIN_PANEL_PASSWORD` | Yes | The private administrator password **you choose**. Use a strong, unique password from a password manager. There is no default password in the repository. |
-| `ADMIN_SESSION_SECRET` | Yes | HMAC-SHA256 session signing secret. Use at least 32 random bytes. Generate one locally with `openssl rand -hex 32`, then paste the generated value into Vercel. |
-| `DATABASE_URL` | Yes | PostgreSQL connection URI copied from your database provider's Connect dialog. |
-| `DATABASE_CA_CERT` | No | PEM certificate when your provider uses a private certificate authority. |
-| `COOKIE_SECURE` | No | Keep the default `true` on Vercel/HTTPS. Set to `false` only for plain-HTTP localhost development. |
-| `DEFAULT_KEY_PREFIX` | No | Prefix used when creating random keys; defaults to `XKS`. |
-
-Set `ADMIN_PANEL_PASSWORD` to the password you intend to use when signing in. This README cannot tell you a current password because none is provided or stored in the project. Do not share the value in a public issue, commit it to GitHub, or add it to `Auth.h`. Never prefix server-side secrets with `NEXT_PUBLIC_`.
-
-For each variable, select **Production**, **Preview**, and/or **Development** explicitly. Do not expose production credentials to untrusted preview deployments. Once the schema and variables are ready, trigger a new Vercel deployment and open the deployment URL.
-
-## Run locally
+## Quick Start
 
 ```bash
+# 1. Install dependencies
 npm ci
+
+# 2. Create a local environment file (never commit it)
 cp .env.example .env.local
-```
 
-Fill `.env.local` with local-only values. The file is ignored by Git. For HTTP on `localhost`, set `COOKIE_SECURE=false`. A local PostgreSQL instance may use `sslmode=disable` only on a loopback host; remote connections must use TLS.
+# 3. Fill .env.local with local-only values (see Configuration)
 
-```bash
+# 4. Apply the database schema to your database
 psql "$DATABASE_URL" -f sql/schema.sql
+
+# 5. Start the development server
 npm run dev
 ```
 
-Open `http://localhost:3000`. To verify the code and create a production build:
+Open `http://localhost:3000`.
+
+For local HTTP development, set `COOKIE_SECURE=false`. A local PostgreSQL instance may use `sslmode=disable` **only** on a loopback host; any remote database must use TLS.
+
+To verify the build:
 
 ```bash
 npm run lint
 npm run build
 ```
 
-If you do not have the database or Vercel secrets configured, use **Explore read-only demo**. Demo values are fictional; buttons cannot write changes.
+> If you do not yet have a database or KeyAuth configuration, use **Explore read-only demo** on the sign-in screen.
 
-## API reference
+---
 
-All server responses use JSON. Public APIs are rate-limited and should be called over HTTPS. The `/api/admin/*` routes require the administrator session. Mutation routes additionally require a same-origin request and must never be called from a public client application.
+## Configuration
 
-### Verify a project license — `POST /api/YourAuth`
+### 1. KeyAuth application (administrator sign-in)
 
-Send JSON containing the public project identifier, license key, and the HWID produced by your client:
+This project uses KeyAuth API 1.3 to verify administrator license keys. There is no static admin password.
+
+1. Create an account at [keyauth.cc](https://keyauth.cc) and sign in.
+2. Select **Create Application** and enter an application name (for example, `My Control Panel`).
+3. Note the following from **Application Credentials**:
+   - **Application Name** — exact name you chose (case-sensitive)
+   - **Owner ID** — your owner identification code
+   - **Application Version** — for example `1.0`
+4. Go to **Licenses**, create a license with the desired duration, and copy the generated key.
+5. Treat that license key as a credential: anyone holding it can sign in to the panel. To revoke access, delete or ban the license in KeyAuth.
+
+**Sign-in flow:**
+
+| Step | Request | Purpose |
+|---|---|---|
+| 1. Initialize | `GET https://keyauth.win/api/1.3/?type=init&ver=1.0&name=…&ownerid=…` | Returns a `sessionid` if the application exists and is active |
+| 2. License login | `GET https://keyauth.win/api/1.3/?type=license&key=…&sessionid=…&name=…&ownerid=…&hwid=…` | Validates and binds the license to the fixed admin HWID |
+
+The server uses a fixed admin HWID (`XANOUAR-ADMIN-PANEL-01` by default). If a license was previously bound to another device, reset it in KeyAuth: **Licenses → License → Reset HWID**.
+
+> **HWID length:** KeyAuth requires HWIDs of at least 20 characters. If you override `KEYAUTH_ADMIN_HWID`, make sure it meets this requirement.
+
+### 2. Environment variables
+
+Add these in **Vercel → Project → Settings → Environment Variables**, selecting the correct environment (Production, Preview, and/or Development) for each. Redeploy after any change.
+
+| Variable | Required | Description | Example |
+|---|---|---|---|
+| `KEYAUTH_NAME` | Yes | KeyAuth application name (exact match) | `My Control Panel` |
+| `KEYAUTH_OWNERID` | Yes | KeyAuth owner ID | `aBcDeFgHiJ` |
+| `KEYAUTH_APP_VERSION` | Yes | Application version sent at init | `1.0` |
+| `KEYAUTH_BASE_URL` | Yes | KeyAuth API 1.3 endpoint | `https://keyauth.win/api/1.3/` |
+| `KEYAUTH_ADMIN_HWID` | No | Fixed admin HWID (minimum 20 characters) | `XANOUAR-ADMIN-PANEL-01` |
+| `ADMIN_SESSION_SECRET` | Yes | HMAC-SHA256 signing secret, at least 32 random bytes | Generate with `openssl rand -hex 32` |
+| `DATABASE_URL` | Yes | PostgreSQL URI (Transaction pooler for Vercel) | `postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres` |
+| `DATABASE_CA_CERT` | No | PEM certificate for providers using a private CA | `-----BEGIN CERTIFICATE-----…` |
+| `COOKIE_SECURE` | No | Keep `true` on HTTPS. Set `false` only for plain-HTTP localhost | `true` |
+| `DEFAULT_KEY_PREFIX` | No | Prefix for generated keys | `XKS` |
+
+> **Do not add** `ADMIN_PANEL_PASSWORD`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, or `SUPABASE_JWKS_URL`. This application does not use them.
+
+Never prefix server-side secrets with `NEXT_PUBLIC_`. Never expose `KEYAUTH_NAME`, `KEYAUTH_OWNERID`, `ADMIN_SESSION_SECRET`, `DATABASE_URL`, or `DATABASE_CA_CERT` to the browser, a client application, public logs, or GitHub.
+
+---
+
+## Database Setup
+
+This application connects with the Node `pg` driver using a server-only `DATABASE_URL`. It does not use the Supabase REST API or any browser-side key.
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. Open **Connect** and copy the connection string for a serverless application. Use the exact host, username, port, and URI shown in your dashboard.
+3. Apply `sql/schema.sql` completely using the Supabase SQL Editor or a trusted migration connection. The file is safe to re-run.
+4. Store the URI as `DATABASE_URL`. URL-encode reserved characters in the password (`@`, `#`, `/`, and similar).
+
+### Connection modes
+
+| Mode | Host pattern | Port | Recommended for |
+|---|---|---|---|
+| Direct | `db.[project-ref].supabase.co` | `5432` | Local development, IPv6-capable networks |
+| Transaction pooler | `aws-0-[region].pooler.supabase.com` | `6543` | **Vercel serverless deployments** |
+
+> Vercel functions connect over IPv4. The direct connection on the free tier may be IPv6-only, which causes timeouts. Use the **Transaction pooler** URI on Vercel.
+
+**Finding the pooler URI:** Supabase Dashboard → Project → **Connect** → **Connection pooling** → **Transaction pooler**.
+
+### TLS
+
+Remote connections use TLS with certificate verification. Do not set `sslmode=disable` for a remote database. If your provider requires a private CA, add its PEM contents to `DATABASE_CA_CERT` on the server only.
+
+### Migrating an existing database
+
+The schema preserves existing license keys and audit records. Existing keys receive a `NULL` `project_id` and remain **global keys**. A project-bound key can only be verified with its matching `projectKey`.
+
+Country data is recorded only for new requests on Vercel that carry a valid `x-vercel-ip-country` header. Historical rows are never assigned a country.
+
+---
+
+## Deployment
+
+1. Import the repository into Vercel as a **Next.js** project.
+2. Configure all required environment variables (see [Configuration](#configuration)).
+3. Deploy and open the deployment URL.
+4. Check the health endpoint: `GET /api/health`.
+5. Sign in with a KeyAuth license key and confirm the session status at `GET /api/admin/session`.
+
+Use a separate database for Preview deployments if you do not want test data in production, and do not expose production credentials to untrusted preview builds.
+
+---
+
+## API Reference
+
+All responses are JSON. Public endpoints are rate-limited and must be called over HTTPS. `/api/admin/*` requires an authenticated session; mutation routes also require a same-origin request. **Admin endpoints must never be called from a public client.**
+
+### `POST /api/YourAuth` — Verify a license
+
+**Request**
 
 ```json
 {
@@ -161,15 +298,7 @@ Send JSON containing the public project identifier, license key, and the HWID pr
 }
 ```
 
-Example:
-
-```bash
-curl -X POST "https://YOUR-VERCEL-DOMAIN/api/YourAuth" \
-  -H "Content-Type: application/json" \
-  -d '{"projectKey":"XKS_REPLACE_WITH_PROJECT_KEY","key":"XKS-ABCD-1234-EFGH","hwid":"your-app-device-id"}'
-```
-
-A successful response resembles:
+**Success**
 
 ```json
 {
@@ -182,17 +311,26 @@ A successful response resembles:
 }
 ```
 
-For a lifetime license, `expiry` is `null`. A denial includes a machine-readable `reason` and a user-facing `message`; examples include `INVALID_KEY`, `PROJECT_DISABLED`, `EXPIRED`, `REVOKED`, `BANNED`, `HWID_MISMATCH`, `RATE_LIMITED`, and `DATABASE_NOT_CONFIGURED`. The first successful request binds an unbound license to that HWID inside a PostgreSQL transaction. The current schema allows one bound HWID per key by default.
+For lifetime licenses, `expiry` is `null`. The first successful request binds an unbound key to the supplied HWID inside a database transaction. By default, each key is bound to one HWID.
 
-### Read project status — `GET /api/project/status?projectKey=…`
+**Denial reasons**
 
-Example:
+| `reason` | Meaning |
+|---|---|
+| `INVALID_KEY` | Key not found for this project |
+| `PROJECT_DISABLED` | Project is currently disabled |
+| `EXPIRED` | License has expired |
+| `REVOKED` | License was revoked |
+| `BANNED` | License is banned |
+| `HWID_MISMATCH` | Key is bound to a different HWID |
+| `RATE_LIMITED` | Too many requests |
+| `DATABASE_NOT_CONFIGURED` | Server database settings are missing |
+
+### `GET /api/project/status?projectKey=…` — Project status
 
 ```bash
-curl "https://YOUR-VERCEL-DOMAIN/api/project/status?projectKey=XKS_REPLACE_WITH_PROJECT_KEY"
+curl "https://YOUR-DOMAIN/api/project/status?projectKey=XKS_REPLACE_WITH_PROJECT_KEY"
 ```
-
-Response:
 
 ```json
 {
@@ -206,28 +344,48 @@ Response:
 }
 ```
 
-The status response is public by design and contains only project status and release metadata. When `enabled` is `false`, stop protected client features and display the server message. If an update link is returned, show it as an optional link for the user to review. Do not automatically download or execute an update.
+This endpoint returns only public status and release metadata. When `enabled` is `false`, clients should stop protected features and display the message. An `updateUrl` is informational: clients should present it as an optional link and must not download or execute anything automatically.
+
+### `POST /api/admin/login` — Administrator sign-in
+
+```json
+{ "password": "KEYAUTH-XXXX-XXXX-XXXX-XXXX-XXXX" }
+```
+
+Returns `200` with `{"ok":true,"expiresAt":…}` and sets the HttpOnly cookie `xanouar_admin_session`. Returns `401` if KeyAuth rejects the license. Rate limit: 10 attempts per 15 minutes per IP.
 
 ### Protected administration endpoints
 
-- `GET /api/admin/session` reports whether required server variables exist and whether the current session is authenticated; it never returns secret values.
-- `POST /api/admin/login` accepts `{ "password": "your-private-password" }` and sets an HttpOnly session cookie. `POST /api/admin/logout` clears that session.
-- `GET /api/admin/projects` lists projects and their license counts. `POST /api/admin/projects` accepts `{ "name": "Project name" }` and returns its unique public project key. `PATCH /api/admin/projects` updates `projectId`, `name`, `enabled`, `announcement`, `latestVersion`, and `updateUrl`.
-- `GET /api/admin/keys?search=&status=all&limit=100&page=1` lists keys and project-scoped metrics. Add `projectId=<id>` to filter by project. `POST /api/admin/keys` accepts `projectId`, `count` (1–100), `prefix`, `days` or `lifetime: true`, `note`, and optionally one `customKey`.
-- `PATCH /api/admin/keys` accepts `keyCode` and an action: `extend` with `days`, `reset_hwid`, `toggle_status`, `set_status` with `status`, or `delete`.
-- `GET /api/admin/devices` returns bound HWIDs and country aggregates. `GET /api/admin/logs?search=&limit=120` returns audit entries.
-- `GET /api/health` is an unauthenticated health check for deployment readiness.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/admin/session` | Session state and configuration presence (never returns secret values) |
+| `POST` | `/api/admin/logout` | Clear the session |
+| `GET` | `/api/admin/projects` | List projects with license counts |
+| `POST` | `/api/admin/projects` | Create a project; returns its public key |
+| `PATCH` | `/api/admin/projects` | Update `projectId`, `name`, `enabled`, `announcement`, `latestVersion`, `updateUrl` |
+| `GET` | `/api/admin/keys?search=&status=all&limit=100&page=1` | List keys (add `projectId=` to filter) |
+| `POST` | `/api/admin/keys` | Create keys: `projectId`, `count` (1–100), `prefix`, `days` or `lifetime: true`, `note`, optional `customKey` |
+| `PATCH` | `/api/admin/keys` | Act on `keyCode`: `extend` (with `days`), `reset_hwid`, `toggle_status`, `set_status` (with `status`), `delete` |
+| `GET` | `/api/admin/devices` | Bound HWIDs and country aggregates |
+| `GET` | `/api/admin/logs?search=&limit=120` | Audit entries |
+| `GET` | `/api/health` | Unauthenticated deployment health check |
 
-## C++ client example (`examples/Auth.h`)
+---
 
-The header uses C++17, [libcurl](https://curl.se/libcurl/), and [nlohmann/json](https://github.com/nlohmann/json). Add those dependencies to your native project and configure the platform's trusted TLS certificate store. Open `examples/Auth.h` and set `kApiBaseUrl` to your Vercel HTTPS origin and `kProjectKey` to the public identifier generated for your project. Do not put the admin password, database URL, or session secret in the header.
+## Client Integration (C++)
+
+`examples/Auth.h` is a C++17 example using **libcurl** and **nlohmann/json**. Configure the platform's trusted TLS certificate store.
+
+1. Set `kApiBaseUrl` to your HTTPS deployment origin.
+2. Set `kProjectKey` to the public project identifier from the dashboard.
+3. Never place the admin key, database URL, or session secret in client code.
 
 ```cpp
 #include "Auth.h"
 
 void StartProtectedFeature(const std::string& licenseKey,
-                          const std::string& deviceId,
-                          const std::string& currentVersion) {
+                           const std::string& deviceId,
+                           const std::string& currentVersion) {
   const auto project = xanouar::keyauth::GetProjectStatus();
   if (!project.available || !project.enabled) {
     ShowMessage(project.message.empty() ? "Project is unavailable." : project.message);
@@ -242,47 +400,182 @@ void StartProtectedFeature(const std::string& licenseKey,
   }
 
   if (!project.latestVersion.empty() && project.latestVersion != currentVersion) {
-    // Present the URL as an optional, user-confirmed action. Do not execute downloaded files.
-    OfferUpdate(project.latestVersion, project.updateUrl);
+    OfferUpdate(project.latestVersion, project.updateUrl);  // user-confirmed only
   }
   EnableProtectedFeature();
 }
 ```
 
-Replace `ShowMessage`, `ShowNotice`, `OfferUpdate`, and `EnableProtectedFeature` with your application's own functions. Generate or obtain the HWID according to your app's platform and privacy requirements. Do not assume a client-provided HWID is tamper-proof; client checks can be modified by a determined user.
+Replace the placeholder functions with your application's own implementations. Client-side checks can be modified by anyone with access to the binary, so **the server remains the source of truth**.
 
-### Integration sequence
+---
 
-1. Create a project and copy its public project key from the dashboard into `Auth.h`.
-2. Generate license keys with that project selected. A project-bound key must be checked with the matching `projectKey`.
-3. Configure the deployed API origin and test status plus verification from your application.
-4. In your application, display the announcement returned by the server. If a project is disabled or a license is rejected, stop the gated feature.
-5. For releases, publish the version and optional HTTPS link in the dashboard. Let the user confirm any update and verify the downloaded package with your own signing and integrity controls.
+## Security Model
 
-## Country and device data
+| Area | Implementation |
+|---|---|
+| Admin authentication | KeyAuth API 1.3 license verification; no static password |
+| Sessions | HMAC-SHA256 signed token, constant-time comparison, HttpOnly cookie, 24-hour expiry |
+| CSRF protection | Same-origin check on all mutation routes |
+| Rate limiting | Database-backed limits on sign-in and public verification |
+| Transport | TLS with certificate verification for the database |
+| Secrets | Environment variables only; none shipped in the repository |
+| Public identifiers | Project keys are identifiers, not secrets or signing keys |
+| Geolocation | Only the trusted Vercel country header is used; client-supplied country values are ignored |
 
-The server records a country code only when it runs on Vercel and the trusted `x-vercel-ip-country` request header contains a valid two-letter code. The dashboard totals authentication requests and distinct license keys observed per country for the last 30 days. These are approximate network signals, not a precise location, GPS coordinates, nationality, or necessarily a unique count of human users. Unknown values remain unknown. Other hosting platforms do not populate this field unless you deliberately adapt the code to a trusted provider-owned header.
+### Known limitations and responsibilities
 
-Device rows show license keys, bound HWIDs, project names, last-seen times, and IP addresses where present. Treat IP and device identifiers as sensitive operational data. Define an appropriate retention policy before exposing this panel to multiple administrators.
+- **A license gate is not tamper-proof.** Client code can be modified or bypassed. Always validate on the server, and treat client-supplied HWIDs as untrusted input.
+- **Public verification accepts untrusted input.** Review abuse, privacy, and legal requirements before production use.
+- **Personal data.** Device rows contain IP addresses and device identifiers. Define a retention policy and limit administrator access.
+- **Country data is approximate.** It reflects network origin, not precise location, and does not count unique people.
+- **No update delivery.** The project never runs commands, ships scripts, or installs updates. Verify any downloaded package with your own signing and integrity controls.
+- **Destructive SQL.** The maintenance queries in this README permanently delete data. Take a backup first.
 
-## Security notes
+---
 
-- Administrator authentication uses one server-validated password, constant-time comparison, HMAC-SHA256 signed session tokens, an HttpOnly cookie, same-origin mutation checks, and database-backed rate limits. Sessions expire after 24 hours.
-- The example public project identifier is intentionally usable in client code. It is not a secret, API signing key, or replacement for license validation.
-- Never expose `ADMIN_PANEL_PASSWORD`, `ADMIN_SESSION_SECRET`, `DATABASE_URL`, or `DATABASE_CA_CERT` to the browser, a mod menu, mobile app, public logs, or GitHub.
-- Public verification accepts untrusted client-supplied keys/HWIDs. Apply your own abuse, privacy, and legal review before production use. A license gate is not a guarantee against client modification.
-- Country information is collected only from the configured trusted Vercel header; do not trust an arbitrary client-supplied country parameter.
-- `updateUrl` is metadata only. This project does not run commands, ship arbitrary scripts, or silently install client updates.
+## Troubleshooting
 
-## Free hosting notes
+### `Database operation failed. Check server configuration and logs.`
 
-There is no paid license required to use this source code. A no-cost Vercel or Supabase tier may be sufficient for a small demonstration, but availability, quotas, connection limits, region features, and provider terms can change. Database hosting and network traffic are outside this repository, so “free” does not mean unlimited or guaranteed free forever.
+1. Confirm `DATABASE_URL` begins with `postgresql://` (not `https://`).
+2. Use the **Transaction pooler** host and port `6543`, not the direct host.
+3. Remove duplicate `DATABASE_URL` entries in Vercel.
+4. Redeploy after changing the variable.
 
-## Official setup references
+Test connectivity from a terminal:
 
-- [Supabase PostgreSQL connections](https://supabase.com/docs/guides/database/connecting-to-postgres)
-- [Supabase pooling and limits](https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits)
-- [Supabase integration with Vercel](https://supabase.com/docs/guides/integrations/vercel-marketplace)
-- [Supabase prepared-statement guidance](https://supabase.com/kb/troubleshooting/disabling-prepared-statements-qL8lEL)
-- [Vercel Environment Variables](https://vercel.com/docs/environment-variables)
-- [Vercel Next.js deployment](https://vercel.com/docs/frameworks/nextjs)
+```bash
+psql "postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres" \
+  -c "SELECT count(*) FROM api_rate_limits;"
+```
+
+A timeout usually indicates an incorrect host or port.
+
+### `The license key was rejected by keyauth.`
+
+1. Confirm `KEYAUTH_NAME` matches the KeyAuth application name exactly.
+2. Confirm `KEYAUTH_OWNERID` matches the Owner ID.
+3. Check the license status under **Licenses** in KeyAuth.
+4. If the license is bound to another device, reset its HWID.
+5. Confirm `KEYAUTH_ADMIN_HWID` is at least 20 characters.
+
+Test the KeyAuth flow from a terminal (replace the placeholders):
+
+```bash
+SESSIONID=$(curl -s "https://keyauth.win/api/1.3/?type=init&ver=1.0&name=My+Control+Panel&ownerid=aBcDeFgHiJ" \
+  | grep -o '"sessionid":"[^"]*"' | cut -d'"' -f4)
+
+curl -s "https://keyauth.win/api/1.3/?type=license&key=YOUR-LICENSE-KEY&sessionid=$SESSIONID&name=My+Control+Panel&ownerid=aBcDeFgHiJ&hwid=XANOUAR-ADMIN-PANEL-01"
+```
+
+Expected: `{"success":true,"message":"Logged in"}`.
+
+### `Version must be 1–50 letters, numbers, dots, plus signs, or hyphens`
+
+The version field contains non-ASCII digits or separators. The current code normalizes Arabic-Indic numerals automatically; ensure you are running the latest `main` branch and have redeployed.
+
+### `INVALID_KEY` during verification
+
+The key and the `projectKey` belong to different projects (or one is global and the other is project-bound).
+
+```sql
+SELECT key_code, project_id, status FROM license_keys WHERE key_code = 'XKS-ABCD-1234-EFGH';
+```
+
+- Create a new key from the dashboard under the target project, **or**
+- Bind the existing key explicitly: `UPDATE license_keys SET project_id = <id> WHERE key_code = '…';`
+
+### `configured: true, authenticated: false`
+
+Normal before sign-in. The environment is configured, but no session cookie exists yet.
+
+### `429 Too many sign-in attempts`
+
+Wait 15 minutes, or clear the rate-limit table (see [Useful SQL Queries](#useful-sql-queries)).
+
+### Session expired
+
+Sessions last 24 hours by design. Sign in again.
+
+---
+
+## Useful SQL Queries
+
+> Run these only against the database you intend to modify. Back up before any `DELETE` or `UPDATE`.
+
+```sql
+-- List tables (expected: api_rate_limits, auth_logs, license_keys, projects)
+SELECT table_name FROM information_schema.tables
+WHERE table_schema = 'public' ORDER BY table_name;
+
+-- Projects
+SELECT id, public_key, name, enabled FROM projects;
+
+-- License keys
+SELECT key_code, project_id, status, hwid, expires_at FROM license_keys;
+
+-- Bind a key to a project
+UPDATE license_keys SET project_id = 1 WHERE key_code = 'XKS-ABCD-1234-EFGH';
+
+-- Reset a key's HWID
+UPDATE license_keys SET hwid = NULL WHERE key_code = 'XKS-ABCD-1234-EFGH';
+
+-- Keys per project
+SELECT p.name, COUNT(l.id) AS key_count
+FROM projects p LEFT JOIN license_keys l ON l.project_id = p.id
+GROUP BY p.id, p.name;
+
+-- Clear rate limits
+DELETE FROM api_rate_limits;
+
+-- Remove audit logs older than 30 days
+DELETE FROM auth_logs WHERE created_at < NOW() - INTERVAL '30 days';
+
+-- Remove keys marked expired
+DELETE FROM license_keys WHERE status = 'expired';
+```
+
+---
+
+## Resources
+
+**Platform documentation**
+
+- [Supabase: PostgreSQL connections](https://supabase.com/docs/guides/database/connecting-to-postgres)
+- [Supabase: Connection pooling and limits](https://supabase.com/docs/guides/database/connection-pooling)
+- [Supabase: Vercel integration](https://supabase.com/docs/guides/getting-started/quickstarts/vercel)
+- [Vercel: Environment variables](https://vercel.com/docs/environment-variables)
+- [Vercel: Next.js deployment](https://vercel.com/docs/frameworks/nextjs)
+- [KeyAuth API documentation](https://docs.keyauth.cc)
+- [KeyAuth dashboard guide](https://docs.keyauth.cc/dashboard/manage-applications)
+
+**Developer**
+
+- Website: [anwarmods.dynv6.net](https://anwarmods.dynv6.net)
+- Maintainer: [L4ChanX77](https://github.com/L4ChanX77)
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a pull request:
+
+1. Run `npm run lint` and `npm run build`.
+2. Do not commit secrets, `.env*` files, or database dumps.
+3. Keep changes focused and describe the security impact of any change to authentication, sessions, or data handling.
+
+Report security vulnerabilities privately through the maintainer's contact channels rather than in a public issue.
+
+---
+
+## License
+
+The source code is free to use. Third-party services (Vercel, Supabase, KeyAuth, GitHub, and network providers) are governed by their own terms, quotas, and pricing. Free tiers and limits can change, so verify current provider terms before deploying.
+
+<p align="center">
+  <br />
+  <a href="https://anwarmods.dynv6.net">
+    <img src="https://img.shields.io/badge/%F0%9F%8C%90%20anwarmods.dynv6.net-Visit%20Site-8B0000?style=for-the-badge" alt="Visit anwarmods.dynv6.net" />
+  </a>
+</p>
