@@ -1,3 +1,4 @@
+// language: TypeScript, file: src/lib/auth.ts, target: Next.js server-only, runtime: nodejs
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
@@ -6,21 +7,55 @@ export const SESSION_COOKIE = "xanouar_admin_session";
 const SESSION_SECONDS = 60 * 60 * 24;
 
 type SessionPayload = { role: "admin"; exp: number };
+type KeyauthResponse = { success?: boolean; message?: string; sessionid?: string };
 
 export function isServerConfigured(): boolean {
   return Boolean(
-    process.env.ADMIN_PANEL_PASSWORD &&
+    process.env.KEYAUTH_NAME &&
+    process.env.KEYAUTH_OWNERID &&
     process.env.ADMIN_SESSION_SECRET &&
     process.env.DATABASE_URL,
   );
 }
 
-export function passwordMatches(candidate: string): boolean {
-  const expected = process.env.ADMIN_PANEL_PASSWORD ?? "";
-  const inputBytes = Buffer.from(candidate, "utf8");
-  const expectedBytes = Buffer.from(expected, "utf8");
-  return expectedBytes.length > 0 && inputBytes.length === expectedBytes.length &&
-    timingSafeEqual(inputBytes, expectedBytes);
+async function keyauthGet(params: URLSearchParams): Promise<KeyauthResponse> {
+  const base = (process.env.KEYAUTH_BASE_URL ?? "https://keyauth.win/api/1.3/").replace(/\/+$/, "") + "/";
+  const response = await fetch(`${base}?${params.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+    headers: { "User-Agent": "XanouarKeyAuthPanel/1.0" },
+  });
+  if (!response.ok) throw new Error(`keyauth http ${response.status}`);
+  const text = await response.text();
+  try {
+    return JSON.parse(text) as KeyauthResponse;
+  } catch {
+    return { success: text.trimStart().startsWith("Success"), message: text.trim().split(/\r?\n/)[0] };
+  }
+}
+
+export async function keyauthLicenseMatches(candidate: string): Promise<boolean> {
+  const name = process.env.KEYAUTH_NAME ?? "";
+  const ownerid = process.env.KEYAUTH_OWNERID ?? "";
+  const ver = process.env.KEYAUTH_APP_VERSION ?? "1.0";
+  const hwid = process.env.KEYAUTH_ADMIN_HWID ?? "XANOUAR-ADMIN-PANEL";
+  const key = candidate.trim();
+  if (!name || !ownerid || !key) return false;
+
+  try {
+    const init = await keyauthGet(new URLSearchParams({ type: "init", ver, name, ownerid }));
+    const sessionid = init.sessionid ?? "";
+    if (init.success !== true || !sessionid) return false;
+
+    const login = await keyauthGet(
+      new URLSearchParams({ type: "license", key, sessionid, name, ownerid, hwid }),
+    );
+    return login.success === true;
+  } catch (error) {
+    console.error("XANOUAR keyauth verification failed:", error);
+    return false;
+  }
 }
 
 function signature(payload: string): string {
