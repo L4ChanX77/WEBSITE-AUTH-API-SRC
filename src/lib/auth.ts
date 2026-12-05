@@ -4,6 +4,7 @@ import type { NextRequest, NextResponse } from "next/server";
 
 export const SESSION_COOKIE = "xanouar_admin_session";
 const SESSION_SECONDS = 60 * 60 * 24;
+const MIN_HWID_LENGTH = 20;
 
 type SessionPayload = { role: "admin"; exp: number };
 type KeyauthResponse = { success?: boolean; message?: string; sessionid?: string };
@@ -34,23 +35,35 @@ async function keyauthGet(params: URLSearchParams): Promise<KeyauthResponse> {
   }
 }
 
+function resolveAdminHwid(): string {
+  const raw = (process.env.KEYAUTH_ADMIN_HWID ?? "").trim() || "XANOUAR-ADMIN-PANEL-01";
+  return raw.length >= MIN_HWID_LENGTH ? raw : raw.padEnd(MIN_HWID_LENGTH, "-");
+}
+
 export async function keyauthLicenseMatches(candidate: string): Promise<boolean> {
   const name = process.env.KEYAUTH_NAME ?? "";
   const ownerid = process.env.KEYAUTH_OWNERID ?? "";
   const ver = process.env.KEYAUTH_APP_VERSION ?? "1.0";
-  const hwid = process.env.KEYAUTH_ADMIN_HWID ?? "XANOUAR-ADMIN-PANEL";
+  const hwid = resolveAdminHwid();
   const key = candidate.trim();
   if (!name || !ownerid || !key) return false;
 
   try {
     const init = await keyauthGet(new URLSearchParams({ type: "init", ver, name, ownerid }));
     const sessionid = init.sessionid ?? "";
-    if (init.success !== true || !sessionid) return false;
+    if (init.success !== true || !sessionid) {
+      console.error("XANOUAR keyauth init rejected:", init.message ?? "no sessionid");
+      return false;
+    }
 
     const login = await keyauthGet(
       new URLSearchParams({ type: "license", key, sessionid, name, ownerid, hwid }),
     );
-    return login.success === true;
+    if (login.success !== true) {
+      console.error("XANOUAR keyauth license rejected:", login.message ?? "unknown");
+      return false;
+    }
+    return true;
   } catch (error) {
     console.error("XANOUAR keyauth verification failed:", error);
     return false;
