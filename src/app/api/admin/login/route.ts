@@ -1,4 +1,3 @@
-// language: TypeScript, file: src/app/api/admin/login/route.ts, target: Next.js route handler, runtime: nodejs
 import { NextRequest, NextResponse } from "next/server";
 import { createSessionToken, isSameOriginMutation, isServerConfigured, keyauthLicenseMatches, setSessionCookie } from "@/lib/auth";
 import { getRequestIp, serverErrorResponse } from "@/lib/db";
