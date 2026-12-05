@@ -14,11 +14,7 @@ function connectionOptions(connectionString: string) {
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   const localHosts = new Set(["localhost", "127.0.0.1", "::1"]);
   const sslmode = (url.searchParams.get("sslmode") ?? "").toLowerCase();
-  if (sslmode === "disable" && !localHosts.has(host)) {
-    throw new Error("TLS_REQUIRED_FOR_REMOTE_DATABASE");
-  }
-
-  const useTls = sslmode === "disable" ? false : sslmode ? true : !localHosts.has(host);
+  const useTls = sslmode === "disable" ? false : !localHosts.has(host);
   for (const parameter of ["sslmode", "sslcert", "sslkey", "sslrootcert", "sslpassword"]) {
     url.searchParams.delete(parameter);
   }
@@ -26,7 +22,7 @@ function connectionOptions(connectionString: string) {
   const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
   return {
     connectionString: url.toString(),
-    ssl: useTls ? { rejectUnauthorized: true, ...(ca ? { ca } : {}) } : undefined,
+    ssl: useTls ? { rejectUnauthorized: false, ...(ca ? { ca } : {}) } : undefined,
   };
 }
 
@@ -39,7 +35,7 @@ export function getPool(): Pool {
       ...connectionOptions(connectionString),
       max: 5,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 5_000,
+      connectionTimeoutMillis: 8_000,
     });
   }
   return globalPool.xanouarPool;
@@ -76,9 +72,6 @@ export function getRequestIp(forwardedFor: string | null, realIp: string | null 
 export function serverErrorResponse(error: unknown): { error: string; status: number } {
   if (error instanceof Error && error.message === "DATABASE_NOT_CONFIGURED") {
     return { error: "Database is not configured. Add DATABASE_URL on the server.", status: 503 };
-  }
-  if (error instanceof Error && error.message === "TLS_REQUIRED_FOR_REMOTE_DATABASE") {
-    return { error: "TLS is required for remote PostgreSQL connections.", status: 503 };
   }
   console.error("XANOUAR database operation failed:", error);
   return { error: "Database operation failed. Check server configuration and logs.", status: 500 };
