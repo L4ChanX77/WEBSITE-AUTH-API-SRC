@@ -8,7 +8,7 @@ import {
   Smartphone, Sparkles, TerminalSquare, Trash2, Users, X, Zap,
 } from "lucide-react";
 
-type Section = "overview" | "projects" | "keys" | "devices" | "activity" | "setup";
+type Section = "overview" | "projects" | "keys" | "devices" | "activity" | "trash" | "setup";
 type KeyStatus = "active" | "expired" | "revoked" | "banned";
 type License = {
   id: string; key_code: string; hwid: string | null; status: KeyStatus; expires_at: string | null;
@@ -17,7 +17,8 @@ type License = {
 };
 type Project = {
   id: string; name: string; public_key: string; enabled: boolean; announcement: string;
-  latest_version: string; update_url: string; created_at: string; updated_at: string; license_count?: string;
+  latest_version: string; update_url: string; auto_expire_days: number; expires_at: string | null;
+  deleted_at: string | null; created_at: string; updated_at: string; license_count?: string;
 };
 type Device = {
   id: string; key_code: string; hwid: string; status: string; project_name: string | null;
@@ -29,11 +30,11 @@ type AuditLog = {
   reason: string; ip_address: string | null; country_code?: string | null; project_name?: string | null; created_at: string;
 };
 type Metrics = { total: number; active: number; bound: number; expired_revoked: number; expired: number; revoked: number; banned: number };
-type ProjectDraft = { name: string; enabled: boolean; announcement: string; latest_version: string; update_url: string };
+type ProjectDraft = { name: string; enabled: boolean; announcement: string; latest_version: string; update_url: string; auto_expire_days: number };
 
 const demoProjects: Project[] = [
-  { id: "demo-1", name: "NIGHTFALL MOD MENU", public_key: "XKS_DEMO_PUBLIC_KEY_NOT_LIVE", enabled: true, announcement: "Nightfall v2.4 is online. Check the release notes before updating.", latest_version: "2.4.1", update_url: "https://anwarmods.dynv6.net", created_at: new Date().toISOString(), updated_at: new Date().toISOString(), license_count: "42" },
-  { id: "demo-2", name: "OBSIDIAN CLIENT", public_key: "XKS_DEMO_PUBLIC_KEY_SAMPLE", enabled: false, announcement: "Maintenance window in progress. Please check back soon.", latest_version: "1.8.0", update_url: "", created_at: new Date().toISOString(), updated_at: new Date().toISOString(), license_count: "18" },
+  { id: "demo-1", name: "NIGHTFALL MOD MENU", public_key: "XKS_DEMO_PUBLIC_KEY_NOT_LIVE", enabled: true, announcement: "Nightfall v2.4 is online. Check the release notes before updating.", latest_version: "2.4.1", update_url: "https://anwarmods.dynv6.net", auto_expire_days: 60, expires_at: new Date(Date.now() + 42 * 86400000).toISOString(), deleted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), license_count: "42" },
+  { id: "demo-2", name: "OBSIDIAN CLIENT", public_key: "XKS_DEMO_PUBLIC_KEY_SAMPLE", enabled: false, announcement: "Maintenance window in progress. Please check back soon.", latest_version: "1.8.0", update_url: "", auto_expire_days: 60, expires_at: new Date(Date.now() - 3 * 86400000).toISOString(), deleted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), license_count: "18" },
 ];
 const demoKeys: License[] = [
   { id: "d1", key_code: "XKS-NF-7DK4-92WX", hwid: "SM-A546E · 8b72…ca19", status: "active", expires_at: new Date(Date.now() + 19 * 86400000).toISOString(), note: "Nightfall · 30 days", last_seen_at: new Date(Date.now() - 3 * 60000).toISOString(), created_at: new Date(Date.now() - 12 * 86400000).toISOString(), project_id: "demo-1", project_name: "NIGHTFALL MOD MENU", last_ip: "103.22.41.18" },
@@ -66,6 +67,7 @@ const navItems: { id: Section; label: string; icon: ReactNode }[] = [
   { id: "keys", label: "License Keys", icon: <KeyRound size={17} /> },
   { id: "devices", label: "Devices & HWIDs", icon: <Smartphone size={17} /> },
   { id: "activity", label: "Activity", icon: <Activity size={17} /> },
+  { id: "trash", label: "Trash", icon: <Trash2 size={17} /> },
   { id: "setup", label: "Setup & Security", icon: <FileCode2 size={17} /> },
 ];
 
@@ -87,6 +89,16 @@ function agoText(value: string | null | undefined) {
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
   return `${Math.floor(minutes / 1440)}d ago`;
 }
+function expiryText(expiresAt: string | null) {
+  if (!expiresAt) return "No auto-expiry";
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  const days = Math.floor(Math.abs(ms) / 86400000);
+  if (ms <= 0) return `Expired ${days}d ago`;
+  return `Auto-expires in ${days}d`;
+}
+function isProjectExpired(project: Project) {
+  return project.expires_at !== null && new Date(project.expires_at).getTime() <= Date.now();
+}
 function StatusPill({ status }: { status: string }) {
   const safeStatus = ["active", "expired", "revoked", "banned"].includes(status) ? status : "revoked";
   return <span className={`status-pill status-${safeStatus}`}><i />{safeStatus}</span>;
@@ -106,12 +118,16 @@ export default function HomePage() {
   const [booting, setBooting] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const [panelLocked, setPanelLocked] = useState(false);
+  const [lockReason, setLockReason] = useState("");
+  const [unlockKey, setUnlockKey] = useState("");
   const [demo, setDemo] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [trashProjects, setTrashProjects] = useState<Project[]>([]);
   const [keys, setKeys] = useState<License[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
@@ -128,6 +144,8 @@ export default function HomePage() {
   const [showProjectForm, setShowProjectForm] = useState(false);
   const [showKeyForm, setShowKeyForm] = useState(false);
   const [projectName, setProjectName] = useState("");
+  const [projectExpiryDays, setProjectExpiryDays] = useState(60);
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
   const [projectDrafts, setProjectDrafts] = useState<Record<string, ProjectDraft>>({});
   const [keyForm, setKeyForm] = useState({ count: 1, projectId: "", prefix: "XKS", customKey: "", days: 30, lifetime: false, note: "" });
 
@@ -142,21 +160,27 @@ export default function HomePage() {
       fetch(`/api/admin/keys?${keyParams}`, { cache: "no-store" }),
       fetch(`/api/admin/logs?search=${encodeURIComponent(activityQuery)}&limit=120`, { cache: "no-store" }),
       fetch("/api/admin/projects", { cache: "no-store" }),
+      fetch("/api/admin/projects?trash=true", { cache: "no-store" }),
       fetch("/api/admin/devices", { cache: "no-store" }),
     ]);
     if (responses.some((response) => response.status === 401)) {
       setAuthenticated(false);
       throw new Error("SESSION_EXPIRED");
     }
+    if (responses.some((response) => response.status === 423)) {
+      setPanelLocked(true);
+      throw new Error("PANEL_LOCKED");
+    }
     const data = await Promise.all(responses.map(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not load dashboard data.");
       return body;
     }));
-    const [keyData, logData, projectData, deviceData] = data;
+    const [keyData, logData, projectData, trashData, deviceData] = data;
     setKeys(keyData.keys ?? []);
     setLogs(logData.logs ?? []);
     setProjects(projectData.projects ?? []);
+    setTrashProjects(trashData.projects ?? []);
     setDevices(deviceData.devices ?? []);
     setCountries(deviceData.countries ?? []);
     const raw = keyData.metrics ?? {};
@@ -170,10 +194,13 @@ export default function HomePage() {
       .then(async (response) => response.json())
       .then(async (data) => {
         setConfigured(Boolean(data.configured));
+        setPanelLocked(Boolean(data.locked));
+        setLockReason(String(data.lockReason ?? ""));
         if (data.authenticated) {
           setAuthenticated(true);
+          if (data.locked) return;
           try { await loadDashboard(); }
-          catch (error) { flash(error instanceof Error ? error.message : "Could not load dashboard data."); }
+          catch (error) { if ((error as Error).message !== "PANEL_LOCKED") flash(error instanceof Error ? error.message : "Could not load dashboard data."); }
         }
       })
       .catch(() => setConfigured(false))
@@ -181,16 +208,16 @@ export default function HomePage() {
   }, [flash, loadDashboard]);
 
   useEffect(() => {
-    if (!authenticated || demo) return;
+    if (!authenticated || demo || panelLocked) return;
     const timer = window.setTimeout(() => {
       loadDashboard(search, statusFilter, activitySearch, page).catch((error: Error) => {
-        if (error.message !== "SESSION_EXPIRED") flash(error.message || "Could not refresh dashboard data.");
+        if (error.message !== "SESSION_EXPIRED" && error.message !== "PANEL_LOCKED") flash(error.message || "Could not refresh dashboard data.");
       });
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [authenticated, demo, search, statusFilter, activitySearch, page, loadDashboard, flash]);
+  }, [authenticated, demo, panelLocked, search, statusFilter, activitySearch, page, loadDashboard, flash]);
 
-  const activeProjects = useMemo(() => projects.filter((project) => project.enabled).length, [projects]);
+  const activeProjects = useMemo(() => projects.filter((project) => project.enabled && !isProjectExpired(project)).length, [projects]);
   const shownKeys = useMemo(() => {
     let result = keys;
     if (selectedProjectId) result = result.filter((key) => key.project_id === selectedProjectId);
@@ -226,6 +253,43 @@ export default function HomePage() {
     finally { setBusy(false); }
   }
 
+  async function unlockPanel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!unlockKey || busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/panel", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unlock", password: unlockKey }),
+      });
+      const data = await response.json();
+      if (!response.ok) { flash(data.error ?? "Unlock failed."); return; }
+      setPanelLocked(false);
+      setLockReason("");
+      setUnlockKey("");
+      await loadDashboard();
+      flash("Control panel unlocked.");
+    } catch (error) { flash(error instanceof Error ? error.message : "Unlock failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function lockPanel() {
+    if (!window.confirm("Lock the control panel remotely? All admin access will require the KeyAuth license key to unlock.")) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/panel", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "lock", reason: "Locked by administrator" }),
+      });
+      const data = await response.json();
+      if (!response.ok) { flash(data.error ?? "Lock failed."); return; }
+      setPanelLocked(true);
+      setLockReason("Locked by administrator");
+      flash("Control panel locked.");
+    } catch (error) { flash(error instanceof Error ? error.message : "Lock failed."); }
+    finally { setBusy(false); }
+  }
+
   async function signOut() {
     await fetch("/api/admin/logout", { method: "POST" }).catch(() => undefined);
     setAuthenticated(false);
@@ -235,6 +299,7 @@ export default function HomePage() {
 
   function enterDemo() {
     setProjects(demoProjects);
+    setTrashProjects([]);
     setKeys(demoKeys);
     setLogs(demoLogs);
     setDevices(demoDevices);
@@ -252,7 +317,7 @@ export default function HomePage() {
   }
 
   function draftFor(project: Project): ProjectDraft {
-    return projectDrafts[project.id] ?? { name: project.name, enabled: project.enabled, announcement: project.announcement, latest_version: project.latest_version, update_url: project.update_url };
+    return projectDrafts[project.id] ?? { name: project.name, enabled: project.enabled, announcement: project.announcement, latest_version: project.latest_version, update_url: project.update_url, auto_expire_days: project.auto_expire_days };
   }
 
   function updateDraft(project: Project, patch: Partial<ProjectDraft>) {
@@ -260,15 +325,20 @@ export default function HomePage() {
     setProjectDrafts((current) => ({ ...current, [project.id]: { ...base, ...patch } }));
   }
 
+  function toggleExpanded(id: string) {
+    setExpandedProjects((current) => ({ ...current, [id]: !current[id] }));
+  }
+
   async function createProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (demo) return flash("Demo mode is read-only.");
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: projectName }) });
+      const response = await fetch("/api/admin/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: projectName, autoExpireDays: projectExpiryDays }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Project creation failed.");
       setProjectName("");
+      setProjectExpiryDays(60);
       setShowProjectForm(false);
       await loadDashboard(search, statusFilter, activitySearch, page);
       flash("Project created. Copy its public project key into your client configuration.");
@@ -290,13 +360,33 @@ export default function HomePage() {
           announcement: draft.announcement,
           latestVersion: draft.latest_version,
           updateUrl: draft.update_url,
+          autoExpireDays: draft.auto_expire_days,
         }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Project update failed.");
+      setExpandedProjects((current) => ({ ...current, [project.id]: false }));
       await loadDashboard(search, statusFilter, activitySearch, page);
       flash(nextEnabled === undefined ? "Project settings saved." : nextEnabled ? "Project is online." : "Project disabled for client verification.");
     } catch (error) { flash(error instanceof Error ? error.message : "Project update failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function projectAction(project: Project, action: "delete" | "restore" | "purge") {
+    if (demo) return flash("Demo mode is read-only.");
+    const message = action === "delete" ? "Move this project to trash? Clients using its keys will stop verifying." : action === "restore" ? "Restore this project from trash?" : "Permanently delete this project and all its keys? This cannot be undone.";
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/projects", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: project.id, action }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Project action failed.");
+      await loadDashboard(search, statusFilter, activitySearch, page);
+      flash(data.message ?? "Project updated.");
+    } catch (error) { flash(error instanceof Error ? error.message : "Project action failed."); }
     finally { setBusy(false); }
   }
 
@@ -378,8 +468,34 @@ export default function HomePage() {
     {toast && <div className="toast"><CircleAlert size={16} />{toast}</div>}
   </main>;
 
+  if (panelLocked) return <main className="auth-page">
+    <div className="auth-grain" aria-hidden="true" /><div className="auth-orbit auth-orbit-a" /><div className="auth-orbit auth-orbit-b" />
+    <header className="auth-header"><Brand /><span className="auth-status"><i />SECURE CONSOLE</span></header>
+    <section className="auth-layout">
+      <div className="auth-copy">
+        <div className="eyebrow"><span className="eyebrow-lamp" />REMOTE LOCK ENGAGED</div>
+        <h1>Control panel<br /><em>locked.</em></h1>
+        <p>{lockReason || "The panel was locked remotely. Enter your KeyAuth license key to unlock it."}</p>
+        <div className="auth-signals"><span><ShieldCheck size={15} />Server-side admin session</span><span><Database size={15} />PostgreSQL-backed</span><span><Zap size={15} />Vercel-ready</span></div>
+        <div className="auth-visual" aria-hidden="true"><div className="visual-ring ring-one" /><div className="visual-ring ring-two" /><span className="visual-core"><img src="/xanouar-dragon.webp" alt="" /></span><span className="visual-chip chip-a"><LockKeyhole size={13} /> LOCKED</span></div>
+      </div>
+      <section className="login-card glass-panel">
+        <div className="login-badge"><LockKeyhole size={18} /></div>
+        <div className="login-heading"><span className="eyebrow">OWNER ACCESS / 01</span><h2>Unlock control panel</h2><p>Verification runs against KeyAuth API 1.3 before the panel is released.</p></div>
+        <form onSubmit={unlockPanel} className="login-form">
+          <label htmlFor="unlock-key">KeyAuth license key</label>
+          <div className="password-field"><LockKeyhole size={16} /><input id="unlock-key" type="password" autoComplete="off" required value={unlockKey} onChange={(event) => setUnlockKey(event.target.value)} placeholder="KEYAUTH-XXXX-XXXX-XXXX-XXXX-XXXX" /><button type="button" aria-hidden="true" tabIndex={-1} style={{ display: "none" }} /></div>
+          <button className="primary-button login-submit" type="submit" disabled={busy}>{busy ? <span className="button-spinner" /> : <><span>Unlock panel</span><ArrowDownRight size={17} /></>}</button>
+        </form>
+      </section>
+    </section>
+    <footer className="auth-footer"><span>© {new Date().getFullYear()} XANOUAR KEYAUTH SQL</span><span><i /> CREDENTIALS STAY SERVER-SIDE</span></footer>
+    {toast && <div className="toast"><CircleAlert size={16} />{toast}</div>}
+  </main>;
+
   const activeSection = navItems.find((item) => item.id === section);
   const shownProjects = demo ? demoProjects : projects;
+  const shownTrash = demo ? [] : trashProjects;
   const shownDevices = demo ? demoDevices : devices;
   const metricSource = demo ? { total: 65, active: 56, bound: 48, expired_revoked: 9, expired: 5, revoked: 4, banned: 0 } : metrics;
 
@@ -388,17 +504,17 @@ export default function HomePage() {
     <aside className={`sidebar ${showMobileNav ? "sidebar-open" : ""}`}>
       <div className="sidebar-head"><Brand compact /><button className="sidebar-close icon-button" onClick={() => setShowMobileNav(false)} aria-label="Close menu"><X size={17} /></button></div>
       <div className="side-label">WORKSPACE</div>
-      <nav className="side-nav" aria-label="Main navigation">{navItems.map((item) => <button key={item.id} className={`nav-item ${section === item.id ? "nav-active" : ""}`} onClick={() => { setSection(item.id); setShowMobileNav(false); }}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>{section === item.id && <i className="nav-current" />}</button>)}</nav>
+      <nav className="side-nav" aria-label="Main navigation">{navItems.map((item) => <button key={item.id} className={`nav-item ${section === item.id ? "nav-active" : ""}`} onClick={() => { setSection(item.id); setShowMobileNav(false); }}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>{item.id === "trash" && shownTrash.length > 0 && <span className="count-chip">{shownTrash.length}</span>}{section === item.id && <i className="nav-current" />}</button>)}</nav>
       <div className="sidebar-spacer" />
       <div className="database-card"><div><span className={`connection-dot ${demo ? "dot-demo" : ""}`} /><b>{demo ? "DEMO DATA" : "POSTGRESQL"}</b><span className="db-chevron"><ChevronDown size={13} /></span></div><small>{demo ? "Read-only sample workspace" : "Authenticated database session"}</small><span className="db-meter"><i style={{ width: demo ? "32%" : "72%" }} /></span></div>
       <div className="sidebar-user"><span className="admin-avatar"><ShieldCheck size={16} /></span><span className="admin-info"><b>{demo ? "Demo operator" : "Administrator"}</b><small>{demo ? "SAMPLE MODE" : "OWNER ACCESS"}</small></span><button className="icon-button logout-button" title={demo ? "Exit demo" : "Sign out"} onClick={demo ? () => setDemo(false) : signOut}>{demo ? <X size={16} /> : <LogOut size={16} />}</button></div>
     </aside>
 
     <main className="main-content">
-      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setShowMobileNav(true)}><Menu size={19} /></button><span className="breadcrumb-brand">XANOUAR</span><ChevronRight size={14} /><b>{activeSection?.label ?? "Overview"}</b></div><div className="topbar-actions"><span className={`live-pill ${demo ? "live-demo" : ""}`}><i />{demo ? "DEMO · READ ONLY" : "CONTROL ONLINE"}</span><span className="top-separator" /><button className="icon-button refresh-button" title="Refresh data" onClick={() => demo ? flash("Demo data is static.") : loadDashboard(search, statusFilter, activitySearch, page).catch((error: Error) => flash(error.message))}><RefreshCw size={16} /></button><button className="icon-button notification-icon" aria-label="Activity" onClick={() => setSection("activity")}><Bell size={16} /><i /></button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setShowMobileNav(true)}><Menu size={19} /></button><span className="breadcrumb-brand">XANOUAR</span><ChevronRight size={14} /><b>{activeSection?.label ?? "Overview"}</b></div><div className="topbar-actions"><span className={`live-pill ${demo ? "live-demo" : ""}`}><i />{demo ? "DEMO · READ ONLY" : "CONTROL ONLINE"}</span><span className="top-separator" /><button className="icon-button" title="Lock panel remotely" onClick={() => void lockPanel()} disabled={demo || busy}><LockKeyhole size={16} /></button><button className="icon-button refresh-button" title="Refresh data" onClick={() => demo ? flash("Demo data is static.") : loadDashboard(search, statusFilter, activitySearch, page).catch((error: Error) => flash(error.message))}><RefreshCw size={16} /></button><button className="icon-button notification-icon" aria-label="Activity" onClick={() => setSection("activity")}><Bell size={16} /><i /></button></div></header>
       <div className="page-content">
         {demo && <div className="demo-banner"><Sparkles size={15} /><b>DEMO MODE · READ ONLY</b><span>All records are fictional examples. Database changes are disabled.</span><button onClick={() => setDemo(false)}>Exit demo<X size={13} /></button></div>}
-        <div className="page-heading"><div><span className="page-eyebrow"><i />{section === "overview" ? "SYSTEM OVERVIEW" : section.toUpperCase().replace("_", " ")}</span><h1>{activeSection?.label ?? "Overview"}</h1><p>{section === "overview" ? "License health, project status, and authentication signals at a glance." : section === "projects" ? "Create projects and publish a safe status message or update pointer." : section === "keys" ? "Generate and manage project-scoped license keys and device bindings." : section === "devices" ? "Inspect bound HWIDs, latest activity, and approximate country signals." : section === "activity" ? "Review license verification outcomes and administrator events." : "Connect PostgreSQL, configure Vercel secrets, and integrate a client."}</p></div>{section === "projects" && <button className="primary-button heading-action" onClick={() => setShowProjectForm((value) => !value)}><Plus size={16} />New project</button>}{section === "keys" && <button className="primary-button heading-action" onClick={() => setShowKeyForm((value) => !value)}><Plus size={16} />Create keys</button>}</div>
+        <div className="page-heading"><div><span className="page-eyebrow"><i />{section === "overview" ? "SYSTEM OVERVIEW" : section.toUpperCase()}</span><h1>{activeSection?.label ?? "Overview"}</h1><p>{section === "overview" ? "License health, project status, and authentication signals at a glance." : section === "projects" ? "Create projects and publish a safe status message or update pointer." : section === "keys" ? "Generate and manage project-scoped license keys and device bindings." : section === "devices" ? "Inspect bound HWIDs, latest activity, and approximate country signals." : section === "activity" ? "Review license verification outcomes and administrator events." : section === "trash" ? "Restore deleted projects or purge them permanently." : "Connect PostgreSQL, configure Vercel secrets, and integrate a client."}</p></div>{section === "projects" && <button className="primary-button heading-action" onClick={() => setShowProjectForm((value) => !value)}><Plus size={16} />New project</button>}{section === "keys" && <button className="primary-button heading-action" onClick={() => setShowKeyForm((value) => !value)}><Plus size={16} />Create keys</button>}</div>
 
         {section === "overview" && <>
           <div className="metric-grid">
@@ -417,7 +533,7 @@ export default function HomePage() {
               <p className="data-note"><CircleAlert size={12} />Approximate country signal from Vercel request headers; not precise user location.</p>
             </section>
             <section className="glass-panel project-health"><div className="panel-heading"><CardTitle icon={<TerminalSquare size={17} />} eyebrow="REMOTE PROJECTS" title="Project health" detail="Client availability and release metadata" /><button className="text-button" onClick={() => setSection("projects")}>Manage<ChevronRight size={13} /></button></div>
-              <div className="project-health-list">{shownProjects.slice(0, 4).map((project) => <div className="health-row" key={project.id}><span className={`health-logo ${project.enabled ? "health-on" : "health-off"}`}><TerminalSquare size={15} /></span><span className="health-name"><b>{project.name}</b><small>v{project.latest_version} · {project.license_count ?? "0"} keys</small></span><StatusPill status={project.enabled ? "active" : "revoked"} /></div>)}</div>
+              <div className="project-health-list">{shownProjects.slice(0, 4).map((project) => <div className="health-row" key={project.id}><span className={`health-logo ${project.enabled && !isProjectExpired(project) ? "health-on" : "health-off"}`}><TerminalSquare size={15} /></span><span className="health-name"><b>{project.name}</b><small>v{project.latest_version} · {expiryText(project.expires_at)}</small></span><StatusPill status={!project.enabled ? "revoked" : isProjectExpired(project) ? "expired" : "active"} /></div>)}</div>
               <button className="add-project-link" onClick={() => { setSection("projects"); setShowProjectForm(true); }}><Plus size={14} />Create a project</button>
             </section>
           </div>
@@ -425,14 +541,19 @@ export default function HomePage() {
         </>}
 
         {section === "projects" && <div className="section-stack">
-          {showProjectForm && <section className="glass-panel form-panel"><div className="panel-heading"><CardTitle icon={<Plus size={17} />} eyebrow="PROJECT REGISTRY" title="Create a project" detail="A unique public project identifier will be generated." /><button className="icon-button" onClick={() => setShowProjectForm(false)} aria-label="Close project form"><X size={16} /></button></div><form className="inline-form" onSubmit={createProject}><label>Project name<input required minLength={1} maxLength={120} value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Nightfall Mod Menu" /></label><button className="primary-button" disabled={busy}><Plus size={15} />Create project</button></form><p className="form-footnote">Project IDs are public identifiers, not passwords. Put the ID in the client config and protect admin/database secrets on the server.</p></section>}
+          {showProjectForm && <section className="glass-panel form-panel"><div className="panel-heading"><CardTitle icon={<Plus size={17} />} eyebrow="PROJECT REGISTRY" title="Create a project" detail="A unique public project identifier will be generated." /><button className="icon-button" onClick={() => setShowProjectForm(false)} aria-label="Close project form"><X size={16} /></button></div><form className="inline-form" onSubmit={createProject}><label>Project name<input required minLength={1} maxLength={120} value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Nightfall Mod Menu" /></label><label>Auto-expire days<input type="number" min={0} max={36500} value={projectExpiryDays} onChange={(event) => setProjectExpiryDays(Number(event.target.value))} /></label><button className="primary-button" disabled={busy}><Plus size={15} />Create project</button></form><p className="form-footnote">Project IDs are public identifiers, not passwords. Auto-expire counts days from creation; 0 disables expiry.</p></section>}
           {shownProjects.length ? shownProjects.map((project) => {
             const draft = draftFor(project);
-            return <article className={`glass-panel project-card ${!project.enabled ? "project-disabled" : ""}`} key={project.id}>
-              <div className="project-card-head"><span className="project-symbol"><TerminalSquare size={19} /></span><div className="project-heading-copy"><div><h2>{project.name}</h2><StatusPill status={project.enabled ? "active" : "revoked"} /></div><p>Created {dateText(project.created_at)} · {project.license_count ?? "0"} linked keys</p></div><div className="project-actions"><button className={`toggle-button ${draft.enabled ? "toggle-on" : ""}`} onClick={() => saveProject(project, !draft.enabled)} disabled={busy || demo} aria-label={draft.enabled ? "Disable project" : "Enable project"}><i /></button><span>{draft.enabled ? "ONLINE" : "PAUSED"}</span></div></div>
+            const expanded = expandedProjects[project.id] ?? false;
+            const expired = isProjectExpired(project);
+            return <article className={`glass-panel project-card ${!project.enabled || expired ? "project-disabled" : ""}`} key={project.id}>
+              <div className="project-card-head"><span className="project-symbol"><TerminalSquare size={19} /></span><div className="project-heading-copy"><div><h2>{project.name}</h2><StatusPill status={!project.enabled ? "revoked" : expired ? "expired" : "active"} /><span className="expiry-chip"><Clock3 size={12} />{expiryText(project.expires_at)}</span></div><p>Created {dateText(project.created_at)} · {project.license_count ?? "0"} linked keys</p></div><div className="project-actions"><button className={`toggle-button ${draft.enabled ? "toggle-on" : ""}`} onClick={() => saveProject(project, !draft.enabled)} disabled={busy || demo} aria-label={draft.enabled ? "Disable project" : "Enable project"}><i /></button><span>{draft.enabled ? "ONLINE" : "PAUSED"}</span></div></div>
               <div className="project-key-box"><div><small>PUBLIC PROJECT KEY · CLIENT-SIDE IDENTIFIER</small><code>{project.public_key}</code></div><button className="icon-button" onClick={() => copyValue(project.public_key)} aria-label="Copy project key"><Copy size={15} /></button></div>
-              <div className="project-edit-grid"><label>Project name<input value={draft.name} maxLength={120} onChange={(event) => updateDraft(project, { name: event.target.value })} disabled={demo} /></label><label>Latest version<input value={draft.latest_version} maxLength={50} onChange={(event) => updateDraft(project, { latest_version: event.target.value })} disabled={demo} placeholder="2.0.0" /></label><label className="span-two">Announcement / client message<textarea value={draft.announcement} maxLength={500} onChange={(event) => updateDraft(project, { announcement: event.target.value })} disabled={demo} rows={2} placeholder="Message shown by your client on next status check" /></label><label className="span-two">Optional update URL (HTTPS)<input type="url" value={draft.update_url} onChange={(event) => updateDraft(project, { update_url: event.target.value })} disabled={demo} placeholder="https://example.com/releases/latest" /></label></div>
-              <div className="project-card-foot"><span><ShieldCheck size={13} />Status endpoint returns only project state and release metadata.</span><button className="primary-button small-primary" onClick={() => saveProject(project)} disabled={busy || demo}><Check size={14} />Save remote settings</button></div>
+              <div className="project-card-toolbar"><button className="text-button" onClick={() => toggleExpanded(project.id)}>{expanded ? <><X size={13} />Hide settings</> : <><ChevronDown size={13} />Show settings</>}</button><button className="icon-button danger-icon" title="Move to trash" onClick={() => void projectAction(project, "delete")} disabled={busy || demo}><Trash2 size={14} /></button></div>
+              {expanded && <>
+                <div className="project-edit-grid"><label>Project name<input value={draft.name} maxLength={120} onChange={(event) => updateDraft(project, { name: event.target.value })} disabled={demo} /></label><label>Latest version<input value={draft.latest_version} maxLength={50} onChange={(event) => updateDraft(project, { latest_version: event.target.value })} disabled={demo} placeholder="2.0.0" /></label><label>Auto-expire days<input type="number" min={0} max={36500} value={draft.auto_expire_days} onChange={(event) => updateDraft(project, { auto_expire_days: Number(event.target.value) })} disabled={demo} /></label><label className="span-two">Announcement / client message<textarea value={draft.announcement} maxLength={500} onChange={(event) => updateDraft(project, { announcement: event.target.value })} disabled={demo} rows={2} placeholder="Message shown by your client on next status check" /></label><label className="span-two">Optional update URL (HTTPS)<input type="url" value={draft.update_url} onChange={(event) => updateDraft(project, { update_url: event.target.value })} disabled={demo} placeholder="https://example.com/releases/latest" /></label></div>
+                <div className="project-card-foot"><span><ShieldCheck size={13} />Status endpoint returns only project state and release metadata.</span><button className="primary-button small-primary" onClick={() => saveProject(project)} disabled={busy || demo}><Check size={14} />Save remote settings</button></div>
+              </>}
             </article>;
           }) : <div className="glass-panel empty-state"><span><TerminalSquare size={22} /></span><b>No projects registered</b><p>Create a project to generate its public identifier and configure client status.</p></div>}
           <aside className="notice-panel"><CircleAlert size={16} /><p><b>Safe remote control:</b> disabling a project blocks verification. The public status response can carry a message, version, and HTTPS update link. It never sends commands or runs downloaded code.</p></aside>
@@ -451,6 +572,14 @@ export default function HomePage() {
         </div>}
 
         {section === "activity" && <section className="glass-panel table-panel"><div className="table-toolbar"><div><div className="table-title"><Activity size={16} /><h2>Authentication &amp; admin activity</h2><span className="count-chip">{shownLogs.length}</span></div><p>Auditable verification outcomes, device changes, and project actions.</p></div><label className="search-control"><Search size={15} /><input value={activitySearch} onChange={(event) => setActivitySearch(event.target.value)} placeholder="Search event, key, project…" /></label></div>{shownLogs.length ? <div className="table-scroll"><table><thead><tr><th>EVENT</th><th>LICENSE / PROJECT</th><th>DEVICE</th><th>RESULT</th><th>COUNTRY / IP</th><th>DETAILS</th><th>TIME</th></tr></thead><tbody>{shownLogs.map((log) => <tr key={log.id}><td><span className="event-name"><span className={`event-icon ${log.success ? "event-success" : "event-failed"}`}>{log.success ? <Check size={13} /> : <ShieldX size={13} />}</span>{log.action.replaceAll("_", " ")}</span></td><td><span className="stacked-cell"><code>{log.key_code}</code><small>{log.project_name ?? "Global / legacy"}</small></span></td><td>{log.hwid ? <span className="hwid-cell"><Smartphone size={12} />{log.hwid}</span> : "—"}</td><td><span className={`result-pill ${log.success ? "result-ok" : "result-no"}`}><i />{log.success ? "Success" : "Rejected"}</span></td><td><span className="stacked-cell"><b>{log.country_code ? countryName(log.country_code) : "Unknown"}</b><small>{log.ip_address ?? "—"}</small></span></td><td className="reason-cell">{log.reason}</td><td>{agoText(log.created_at)}</td></tr>)}</tbody></table></div> : <div className="table-empty"><Activity size={20} /><b>No events found</b><span>Project verifications and administrative changes will be listed here.</span></div>}</section>}
+
+        {section === "trash" && <div className="section-stack">
+          {shownTrash.length ? shownTrash.map((project) => <article className="glass-panel project-card project-disabled" key={project.id}>
+            <div className="project-card-head"><span className="project-symbol"><Trash2 size={19} /></span><div className="project-heading-copy"><div><h2>{project.name}</h2><StatusPill status="revoked" /></div><p>Deleted {agoText(project.deleted_at)} · {project.license_count ?? "0"} linked keys</p></div><div className="project-actions"><button className="icon-button" title="Restore project" onClick={() => void projectAction(project, "restore")} disabled={busy || demo}><RefreshCw size={15} /></button><button className="icon-button danger-icon" title="Purge permanently" onClick={() => void projectAction(project, "purge")} disabled={busy || demo}><Trash2 size={15} /></button></div></div>
+            <div className="project-key-box"><div><small>PUBLIC PROJECT KEY · CLIENT-SIDE IDENTIFIER</small><code>{project.public_key}</code></div><button className="icon-button" onClick={() => copyValue(project.public_key)} aria-label="Copy project key"><Copy size={15} /></button></div>
+          </article>) : <div className="glass-panel empty-state"><span><Trash2 size={22} /></span><b>Trash is empty</b><p>Deleted projects appear here until they are restored or purged.</p></div>}
+          <aside className="notice-panel"><CircleAlert size={16} /><p><b>Soft delete:</b> trashed projects stop client verification immediately but keep their keys and logs. Purging removes the project row permanently.</p></aside>
+        </div>}
 
         {section === "setup" && <div className="section-stack">
           <section className="glass-panel setup-hero"><span className="setup-orbit" /><div className="setup-hero-icon"><ShieldCheck size={27} /></div><div><span className="page-eyebrow"><i />SERVER-SIDE SECURITY</span><h2>Keep secrets out of your public repository.</h2><p>Set your own KeyAuth credentials and database connection in Vercel. Nothing in this repository is a live credential.</p></div></section>
@@ -472,4 +601,4 @@ export default function HomePage() {
     </main>
     {toast && <div className="toast"><CircleAlert size={15} />{toast}</div>}
   </div>;
-  }
+}
