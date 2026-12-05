@@ -1,3 +1,5 @@
+//You must develop the files according to your project and where you will place the files and how to access them. If you are a beginner, use artificial intelligence to help you integrate the system with your project. 
+
 #ifndef AUTH_XANOUAR_H
 #define AUTH_XANOUAR_H
 
