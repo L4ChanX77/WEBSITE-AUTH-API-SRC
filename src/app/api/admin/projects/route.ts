@@ -92,13 +92,13 @@ export async function PATCH(request: NextRequest) {
   if (!Number.isSafeInteger(projectId) || projectId < 1) return reply({ error: "A valid project ID is required." }, 400);
   const name = String(body.name ?? "").trim();
   const announcement = String(body.announcement ?? "").trim();
-  const latestVersion = normalizeVersion(String(body.latestVersion ?? ""));
-  const updateUrl = String(body.updateUrl ?? "").trim();
+  const latestVersion = normalizeVersion(String(body.latestVersion ?? body.latest_version ?? ""));
+  const updateUrl = String(body.updateUrl ?? body.update_url ?? "").trim();
   const enabled = body.enabled;
   if (!name || name.length > 120) return reply({ error: "Project name must contain 1–120 characters." }, 400);
   if (typeof enabled !== "boolean") return reply({ error: "Project enabled state must be boolean." }, 400);
   if (announcement.length > 500) return reply({ error: "Announcement is limited to 500 characters." }, 400);
-  if (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,49}$/.test(latestVersion)) return reply({ error: "Version must be 1–50 letters, numbers, dots, plus signs, or hyphens." }, 400);
+  if (!latestVersion || !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,49}$/.test(latestVersion)) return reply({ error: "Version must be 1–50 letters, numbers, dots, plus signs, or hyphens." }, 400);
   if (updateUrl) {
     try {
       const parsed = new URL(updateUrl);
