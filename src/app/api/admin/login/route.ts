@@ -1,5 +1,6 @@
+// language: TypeScript, file: src/app/api/admin/login/route.ts, target: Next.js route handler, runtime: nodejs
 import { NextRequest, NextResponse } from "next/server";
-import { createSessionToken, isSameOriginMutation, isServerConfigured, passwordMatches, setSessionCookie } from "@/lib/auth";
+import { createSessionToken, isSameOriginMutation, isServerConfigured, keyauthLicenseMatches, setSessionCookie } from "@/lib/auth";
 import { getRequestIp, serverErrorResponse } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Same-origin request required." }, { status: 403 });
   }
   if (!isServerConfigured()) {
-    return NextResponse.json({ ok: false, error: "Admin password, session secret, and database URL must be configured on the server." }, { status: 503 });
+    return NextResponse.json({ ok: false, error: "keyauth credentials, session secret, and database URL must be configured on the server." }, { status: 503 });
   }
   try {
     const ip = getRequestIp(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"));
@@ -31,10 +32,10 @@ export async function POST(request: NextRequest) {
   const password = typeof body === "object" && body !== null && "password" in body
     ? (body as { password?: unknown }).password : undefined;
   if (typeof password !== "string" || password.length === 0 || password.length > 512) {
-    return NextResponse.json({ ok: false, error: "Enter the admin password." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Enter the keyauth license key." }, { status: 400 });
   }
-  if (!passwordMatches(password)) {
-    return NextResponse.json({ ok: false, error: "The password does not match." }, { status: 401 });
+  if (!(await keyauthLicenseMatches(password))) {
+    return NextResponse.json({ ok: false, error: "The license key was rejected by keyauth." }, { status: 401 });
   }
   try {
     const { token, expiresAt } = createSessionToken();
