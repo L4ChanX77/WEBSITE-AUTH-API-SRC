@@ -74,6 +74,15 @@ export async function POST(request: NextRequest) {
   }
 }
 
+function normalizeVersion(raw: string): string {
+  return raw
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
+    .replace(/[\u066B\u066C]/g, ".")
+    .trim();
+}
+
 export async function PATCH(request: NextRequest) {
   if (!isAdminRequest(request)) return reply({ error: "Admin session required." }, 401);
   if (!isAdminMutationRequest(request)) return reply({ error: "Same-origin request required." }, 403);
@@ -83,7 +92,7 @@ export async function PATCH(request: NextRequest) {
   if (!Number.isSafeInteger(projectId) || projectId < 1) return reply({ error: "A valid project ID is required." }, 400);
   const name = String(body.name ?? "").trim();
   const announcement = String(body.announcement ?? "").trim();
-  const latestVersion = String(body.latestVersion ?? "").trim();
+  const latestVersion = normalizeVersion(String(body.latestVersion ?? ""));
   const updateUrl = String(body.updateUrl ?? "").trim();
   const enabled = body.enabled;
   if (!name || name.length > 120) return reply({ error: "Project name must contain 1–120 characters." }, 400);
