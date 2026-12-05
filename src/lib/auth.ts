@@ -1,4 +1,3 @@
-// language: TypeScript, file: src/lib/auth.ts, target: Next.js server-only, runtime: nodejs
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
