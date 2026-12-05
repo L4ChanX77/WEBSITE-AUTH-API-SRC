@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminMutationRequest, isAdminRequest } from "@/lib/auth";
 import { getRequestIp, query, serverErrorResponse, withTransaction } from "@/lib/db";
+import { getPanelLock } from "@/lib/panel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,8 +28,16 @@ function makeKey(prefix: string) {
   return `${prefix}-${segment()}-${segment()}-${segment()}`;
 }
 
+async function lockedReply(): Promise<NextResponse | null> {
+  const lock = await getPanelLock();
+  if (!lock.locked) return null;
+  return errorJson(lock.reason || "Control panel is locked remotely.", 423);
+}
+
 export async function GET(request: NextRequest) {
   if (!isAdminRequest(request)) return errorJson("Admin session required.", 401);
+  const locked = await lockedReply();
+  if (locked) return locked;
   const params = request.nextUrl.searchParams;
   const search = (params.get("search") ?? "").trim().slice(0, 120);
   const requestedStatus = (params.get("status") ?? "all").toLowerCase();
@@ -45,7 +54,7 @@ export async function GET(request: NextRequest) {
           CASE WHEN l.status = 'active' AND l.expires_at IS NOT NULL AND l.expires_at <= NOW() THEN 'expired' ELSE l.status END AS status,
           l.expires_at, l.max_devices, l.note, l.last_ip, l.last_seen_at, l.created_at, l.updated_at,
           l.project_id, p.name AS project_name
-         FROM license_keys l LEFT JOIN projects p ON p.id = l.project_id
+         FROM license_keys l LEFT JOIN projects p ON p.id = l.project_id AND p.deleted_at IS NULL
          WHERE ($1 = '' OR l.key_code ILIKE '%' || $1 || '%' OR COALESCE(l.hwid, '') ILIKE '%' || $1 || '%')
            AND ($2 = 'all' OR (CASE WHEN l.status = 'active' AND l.expires_at IS NOT NULL AND l.expires_at <= NOW() THEN 'expired' ELSE l.status END) = $2)
            AND ($3 = '' OR l.project_id = NULLIF($3, '')::bigint)
@@ -86,6 +95,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!isAdminRequest(request)) return errorJson("Admin session required.", 401);
   if (!isAdminMutationRequest(request)) return errorJson("Same-origin request required.", 403);
+  const locked = await lockedReply();
+  if (locked) return locked;
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return errorJson("Invalid JSON body.", 400); }
   const count = Number(body.count ?? 1);
@@ -105,8 +116,8 @@ export async function POST(request: NextRequest) {
   try {
     const created = await withTransaction(async (client) => {
       if (projectId !== null) {
-        const project = await client.query<{ id: string }>("SELECT id FROM projects WHERE id = $1", [projectId]);
-        if (!project.rows[0]) throw Object.assign(new Error("Project was not found."), { status: 404 });
+        const project = await client.query<{ id: string }>("SELECT id FROM projects WHERE id = $1 AND deleted_at IS NULL", [projectId]);
+        if (!project.rows[0]) throw Object.assign(new Error("Project was not found or is deleted."), { status: 404 });
       }
       const rows: LicenseRow[] = [];
       const ip = getRequestIp(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"));
@@ -146,6 +157,8 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   if (!isAdminRequest(request)) return errorJson("Admin session required.", 401);
   if (!isAdminMutationRequest(request)) return errorJson("Same-origin request required.", 403);
+  const locked = await lockedReply();
+  if (locked) return locked;
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return errorJson("Invalid JSON body.", 400); }
   const keyCode = String(body.keyCode ?? "").trim().slice(0, 128);
