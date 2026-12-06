@@ -1,17 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminSession } from '@/lib/auth';
+import { isAdminRequest, isAdminMutationRequest } from '@/lib/auth';
 import { getPool } from '@/lib/db';
 
-async function checkOrigin(req: NextRequest) {
-  const origin = req.headers.get('origin');
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-  return origin && appUrl && origin === appUrl;
-}
-
 export async function GET(req: NextRequest) {
-  const session = await verifyAdminSession(req);
-  if (!session || !await checkOrigin(req)) {
-    return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
   }
 
   const pool = getPool();
@@ -41,8 +34,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = await verifyAdminSession(req);
-  if (!session || !await checkOrigin(req)) {
+  if (!isAdminMutationRequest(req)) {
     return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
   }
 
