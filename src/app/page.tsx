@@ -535,8 +535,7 @@ export default function HomePage() {
                 <label>Cooldown (hrs)<input type="number" value={freeKeySettings.cooldown_hours} onChange={e => setFreeKeySettings({...freeKeySettings, cooldown_hours: Number(e.target.value)})} /></label>
                 <label>Daily Cap<input type="number" value={freeKeySettings.daily_cap} onChange={e => setFreeKeySettings({...freeKeySettings, daily_cap: Number(e.target.value)})} /></label>
                 <div className="form-submit-wrap" style={{ gridColumn: "span 3", display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
-                  <button onClick={saveFreeKeySettings} disabled={busy} className="primary-button" style={{ minHeight: "36px", paddingHorizontal: "20px" }}>
-                    {busy ? "Saving..." : "Save Settings"}
+                  <button onClick={saveFreeKeySettings} disabled={busy} className="primary-button" style={{ minHeight: "36px", padding: "0 20px" }}>                    {busy ? "Saving..." : "Save Settings"}
                   </button>
                 </div>
               </div>
